@@ -117,9 +117,10 @@ export default function App() {
     document.documentElement.style.setProperty('--glass-opacity', String(settings.glassOpacity));
     document.documentElement.style.setProperty('--font-scale', String(settings.fontScale));
     document.documentElement.dataset.density = settings.density;
+    document.documentElement.dataset.effects = settings.effectsMode;
     document.documentElement.classList.toggle('reduce-motion', settings.reduceMotion);
     return () => media.removeEventListener('change', applyTheme);
-  }, [settings.theme, settings.accentColor, settings.glassOpacity, settings.fontScale, settings.density, settings.reduceMotion]);
+  }, [settings.theme, settings.accentColor, settings.glassOpacity, settings.fontScale, settings.density, settings.effectsMode, settings.reduceMotion]);
 
   useEffect(() => {
     const setActive = (active: boolean) => document.documentElement.classList.toggle('window-inactive', !active);

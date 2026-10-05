@@ -42,6 +42,8 @@ yarn-error.log*
 .turbo/
 renderer-test.json
 preview-*.png
+overflow-report.json
+overflow-preview.png
 tmp/
 temp/
 

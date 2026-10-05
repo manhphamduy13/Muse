@@ -1,7 +1,7 @@
 {
   "name": "muse-desktop",
   "private": true,
-  "version": "3.3.5",
+  "version": "3.4.1",
   "description": "Muse — an open-source local-first knowledge workspace with AI, GitHub and Google Drive sync",
   "author": "Muse Contributors",
   "license": "Apache-2.0",

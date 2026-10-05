@@ -243,7 +243,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     <div className="flex-1 overflow-y-auto bg-white dark:bg-[#191919] relative flex flex-col items-center transition-colors">
       {/* Page Cover Image */}
       {page.coverImage && (
-        <div className="page-cover w-full h-44 sm:h-52 relative group overflow-hidden">
+        <div className="page-cover w-full relative group overflow-hidden">
           <img
             src={page.coverImage}
             alt="Page Cover"

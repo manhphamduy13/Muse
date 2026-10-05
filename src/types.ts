@@ -31,6 +31,7 @@ export interface AppSettings {
   glassOpacity: number;
   fontScale: number;
   density: 'compact' | 'comfortable';
+  effectsMode: 'balanced' | 'full' | 'low-power';
   reduceMotion: boolean;
   autoCheckUpdates: boolean;
   updateRepository: string;

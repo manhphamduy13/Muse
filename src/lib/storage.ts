@@ -32,7 +32,7 @@ export const DEFAULT_PAGES: Page[] = [
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system', aiProvider: 'gemini', autoSyncToDrive: true, syncIntervalSeconds: 2,
-  accentColor: '#7c5cff', glassOpacity: 0.52, fontScale: 1, density: 'comfortable', reduceMotion: false,
+  accentColor: '#7c5cff', glassOpacity: 0.52, fontScale: 1, density: 'comfortable', effectsMode: 'balanced', reduceMotion: false,
   autoCheckUpdates: true, updateRepository: '', googleOAuthClientId: '',
   githubRepository: '', githubBranch: 'main', githubDatabasePath: 'muse/database.json',
 };

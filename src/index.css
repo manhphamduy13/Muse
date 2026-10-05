@@ -251,7 +251,14 @@ kbd { display: inline-flex; align-items: center; gap: 1px; padding: 2px 5px; bor
 .workspace-canvas { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px; padding-top: 10px; perspective: 1400px; }
 .workspace-canvas > .flex-1 { border: 1px solid var(--line) !important; border-radius: 18px !important; background: color-mix(in srgb, var(--glass) 82%, transparent) !important; box-shadow: var(--shadow); backdrop-filter: blur(24px); }
 .workspace-canvas > .flex-1::after { content: ""; position: sticky; pointer-events: none; inset: 0; display: block; height: 1px; background: linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent); }
-.page-cover { background: radial-gradient(circle at 25% 35%, color-mix(in srgb,var(--accent) 25%,transparent), transparent 36%), linear-gradient(120deg, color-mix(in srgb,var(--accent) 13%,var(--bg-deep)), color-mix(in srgb,#43b9ff 14%,var(--bg))); }
+.page-cover {
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 190px;
+  aspect-ratio: 5 / 2;
+  background: radial-gradient(circle at 25% 35%, color-mix(in srgb,var(--accent) 25%,transparent), transparent 36%), linear-gradient(120deg, color-mix(in srgb,var(--accent) 13%,var(--bg-deep)), color-mix(in srgb,#43b9ff 14%,var(--bg)));
+}
+.page-cover > img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
 .page-cover::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 -30px 45px rgba(8,12,20,.15); }
 .emoji-picker-panel, .ai-floating-panel, .slash-menu-panel, .search-modal-panel { background: color-mix(in srgb,var(--glass-strong) 96%,transparent) !important; border-color: var(--line) !important; box-shadow: 0 25px 75px rgba(5,10,20,.32), inset 0 1px 0 rgba(255,255,255,.12) !important; backdrop-filter: blur(34px) saturate(165%); }
 .search-modal-backdrop { background: rgba(8,12,20,.28) !important; backdrop-filter: blur(16px) saturate(120%); }
@@ -410,6 +417,34 @@ input:focus, textarea:focus, select:focus { transform: none !important; }
 }
 .mac-window-title { min-width: 0; overflow: hidden; }
 .mac-window-title span { display: block; width: 100%; min-width: 0; }
+.key-field, .repository-field, .control-row, .range-control,
+.account-card, .update-card, .opensource-feature,
+.theme-grid button, .segmented, .feature-chips span,
+.editor-title-row .page-icon-button {
+  overflow: hidden;
+  isolation: isolate;
+}
+button, input, select {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+textarea { overflow-wrap: anywhere; word-break: break-word; }
+.key-field input, .repository-field input, .split-fields input,
+.control-row > *, .account-card > *, .update-card > *,
+.opensource-feature > *, .preference-section header,
+.preference-section header p {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tiptap, .tiptap p, .tiptap li, .tiptap blockquote,
+.tiptap h1, .tiptap h2, .tiptap h3 {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.tiptap pre { max-width: 100%; }
 
 /* Lightweight first paint. Full Liquid Glass is restored as soon as the main
    thread becomes idle, preventing startup compilation and blur from colliding. */
@@ -425,4 +460,125 @@ input:focus, textarea:focus, select:focus { transform: none !important; }
 :root:not(.effects-ready) .workspace-canvas > .flex-1 {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* Muse 3.4 visual profiles: preserve Liquid Glass while limiting expensive,
+   continuously composited surfaces on integrated GPUs. */
+.effects-segmented { flex-wrap: nowrap; }
+.effects-segmented button { min-width: 58px; }
+
+html:not(.dark) {
+  --bg: #edf3f9;
+  --bg-deep: #dfe8f3;
+  --text: #1d2938;
+  --muted: #607084;
+  --faint: #8795a8;
+  --line: rgba(42, 61, 84, .11);
+  --glass: rgba(249, 252, 255, var(--glass-opacity));
+  --glass-strong: rgba(255, 255, 255, .84);
+  --hover: rgba(255, 255, 255, .62);
+  --shadow: 0 16px 38px rgba(48, 67, 91, .13), 0 2px 8px rgba(48, 67, 91, .07), inset 0 1px 0 rgba(255,255,255,.74);
+}
+html:not(.dark) .app-shell {
+  background: radial-gradient(circle at 18% 5%, rgba(255,255,255,.76), transparent 35%), linear-gradient(145deg, #e9f0f8, #dce6f1) !important;
+}
+html:not(.dark) .mac-window-chrome.mac-titlebar { background: rgba(248, 251, 255, .64) !important; }
+html:not(.dark) .mac-sidebar { background: rgba(241, 247, 253, .58) !important; }
+html:not(.dark) .workspace-canvas > .flex-1 { background: rgba(250, 252, 255, .62) !important; }
+html:not(.dark) .preferences-tabs { background: rgba(224, 233, 244, .3); }
+html:not(.dark) .control-row,
+html:not(.dark) .range-control,
+html:not(.dark) .account-card,
+html:not(.dark) .update-card,
+html:not(.dark) .opensource-feature,
+html:not(.dark) .theme-grid button { background: rgba(248, 251, 255, .52); }
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html:not(.dark) textarea,
+html:not(.dark) select,
+html:not(.dark) .key-field,
+html:not(.dark) .repository-field {
+  background: rgba(255, 255, 255, .66) !important;
+  box-shadow: 0 7px 18px rgba(50, 70, 96, .11), 0 2px 5px rgba(50,70,96,.06), inset 0 1px 0 rgba(255,255,255,.9) !important;
+}
+
+html[data-effects="balanced"] .workspace-canvas > .flex-1 {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 12px 30px rgba(7, 13, 24, .16), inset 0 1px 0 rgba(255,255,255,.1);
+}
+html[data-effects="balanced"] .mac-window-chrome.mac-titlebar,
+html[data-effects="balanced"] .mac-sidebar {
+  backdrop-filter: blur(18px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+}
+html[data-effects="balanced"] .emoji-picker-panel,
+html[data-effects="balanced"] .ai-floating-panel,
+html[data-effects="balanced"] .slash-menu-panel,
+html[data-effects="balanced"] .search-modal-panel,
+html[data-effects="balanced"] .architecture-panel,
+html[data-effects="balanced"] .confirm-panel,
+html[data-effects="balanced"] .glass-menu,
+html[data-effects="balanced"] .modal-backdrop,
+html[data-effects="balanced"] .update-banner,
+html[data-effects="balanced"] .app-toast {
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+}
+html[data-effects="balanced"] .app-shell::before,
+html[data-effects="balanced"] .app-shell::after { animation: none !important; }
+html[data-effects="balanced"] button,
+html[data-effects="balanced"] [role="button"],
+html[data-effects="balanced"] input,
+html[data-effects="balanced"] textarea,
+html[data-effects="balanced"] select { transition-duration: .15s !important; }
+html[data-effects="balanced"] .sidebar-page,
+html[data-effects="balanced"] .favorite-row,
+html[data-effects="balanced"] .template-card { will-change: auto; }
+
+html[data-effects="low-power"] *,
+html[data-effects="low-power"] *::before,
+html[data-effects="low-power"] *::after {
+  animation: none !important;
+  transition-duration: .08s !important;
+}
+html[data-effects="low-power"] .glass-panel,
+html[data-effects="low-power"] .mac-sidebar,
+html[data-effects="low-power"] .mac-window-chrome,
+html[data-effects="low-power"] .workspace-canvas > .flex-1,
+html[data-effects="low-power"] .emoji-picker-panel,
+html[data-effects="low-power"] .ai-floating-panel,
+html[data-effects="low-power"] .slash-menu-panel,
+html[data-effects="low-power"] .search-modal-panel,
+html[data-effects="low-power"] .architecture-panel,
+html[data-effects="low-power"] .confirm-panel,
+html[data-effects="low-power"] .glass-menu,
+html[data-effects="low-power"] .modal-backdrop,
+html[data-effects="low-power"] .search-modal-backdrop,
+html[data-effects="low-power"] .architecture-backdrop,
+html[data-effects="low-power"] .confirm-backdrop,
+html[data-effects="low-power"] .update-banner,
+html[data-effects="low-power"] .app-toast,
+html[data-effects="low-power"] .editor-block-handle {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html[data-effects="low-power"] .workspace-canvas > .flex-1,
+html[data-effects="low-power"] .preferences-window,
+html[data-effects="low-power"] .emoji-picker-panel,
+html[data-effects="low-power"] .ai-floating-panel,
+html[data-effects="low-power"] .slash-menu-panel {
+  box-shadow: 0 8px 22px rgba(7, 13, 24, .15) !important;
+}
+html[data-effects="low-power"] button:not(:disabled):not(.traffic-light):hover,
+html[data-effects="low-power"] [role="button"]:hover,
+html[data-effects="low-power"] button:not(:disabled):not(.traffic-light):active {
+  transform: none !important;
+}
+html[data-effects="low-power"] .sidebar-page,
+html[data-effects="low-power"] .favorite-row,
+html[data-effects="low-power"] .template-card { will-change: auto; }
+
+html:not(.dark)[data-effects="balanced"] .workspace-canvas > .flex-1,
+html:not(.dark)[data-effects="low-power"] .workspace-canvas > .flex-1 {
+  box-shadow: 0 12px 28px rgba(50, 70, 96, .1), inset 0 1px 0 rgba(255,255,255,.82);
 }
