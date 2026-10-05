@@ -1,0 +1,65 @@
+# Dependencies
+node_modules/
+
+# Generated build outputs and installers
+dist/
+electron-dist/
+release/
+out/
+coverage/
+*.blockmap
+*.exe
+*.msi
+*.msix
+
+# Runtime databases, account data, and local backups
+database/
+user-data/
+profiles/
+*.workspace.json
+muse-workspace*.json
+muse_workspace_db.json
+github-token.bin
+google-oauth.json
+
+# Secrets and machine-specific environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+secrets.json
+
+# Logs, caches, and generated test artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.cache/
+.vite/
+.turbo/
+renderer-test.json
+preview-*.png
+tmp/
+temp/
+
+# IDE and operating-system files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Keep essential public project assets and build configuration tracked
+!build/
+build/*
+!build/muse-icon.png
+!public/
+!public/**
+!icon.png
+!cover.png
+!electron-builder.json

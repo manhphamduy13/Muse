@@ -1,0 +1,6 @@
+{
+  "name": "Notion Desktop AI & Google Drive Sync",
+  "description": "Desktop-grade Notion clone with nested tree pages, Tiptap block editor, Slash commands, real-time Google Drive cloud database sync, and AI Copilot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
