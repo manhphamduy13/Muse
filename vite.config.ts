@@ -1,9 +1,13 @@
 import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { defineConfig, Plugin } from 'vite';
 import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import fs from 'node:fs';
+
+const packageJson = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 dotenv.config();
 
@@ -61,7 +65,7 @@ function aiApiPlugin(): Plugin {
             }
 
             const stream = await ai.models.generateContentStream({
-              model: 'gemini-2.5-flash',
+              model: 'gemini-flash-latest',
               contents: finalPrompt,
               config: {
                 systemInstruction,
@@ -94,10 +98,11 @@ function aiApiPlugin(): Plugin {
 export default defineConfig(() => {
   return {
     base: './',
-    plugins: [react(), tailwindcss(), aiApiPlugin()],
+    define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
+    plugins: [svelte(), tailwindcss(), aiApiPlugin()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': fileURLToPath(new URL('.', import.meta.url)),
       },
     },
     server: {

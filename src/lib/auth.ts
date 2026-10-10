@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { UserProfile } from '../types';
+import { isTauri, tauriInvoke } from './tauriBridge';
 
 // Prevent duplicate initialization
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -29,20 +30,6 @@ export const initAuth = (
   onAuthSuccess?: (user: UserProfile, token: string) => void,
   onAuthFailure?: () => void
 ) => {
-  if (window.electronAPI) {
-    let active = true;
-    window.electronAPI.restoreGoogleAuth().then(session => {
-      if (!active) return;
-      if (session) {
-        cachedAccessToken = session.accessToken;
-        onAuthSuccess?.(session.profile, session.accessToken);
-      } else {
-        onAuthFailure?.();
-      }
-    }).catch(() => active && onAuthFailure?.());
-    return () => { active = false; };
-  }
-
   return onAuthStateChanged(auth, async user => {
     if (user) {
       if (cachedAccessToken) {
@@ -61,10 +48,25 @@ export const initAuth = (
 export const googleSignIn = async (clientId?: string): Promise<{ accessToken: string; profile: UserProfile } | null> => {
   try {
     isSigningIn = true;
-    if (window.electronAPI) {
-      const session = await window.electronAPI.googleSignIn(clientId || String(firebaseConfig.oAuthClientId || ''));
-      cachedAccessToken = session.accessToken;
-      return session;
+    if (isTauri()) {
+      if (!clientId?.trim()) {
+        throw new Error('Add a Google OAuth Desktop Client ID in Settings → Google Drive before connecting.');
+      }
+      const native = await tauriInvoke<{
+        access_token: string;
+        profile: { id: string; email?: string; name?: string; picture?: string };
+      }>('google_oauth_sign_in', { clientId: clientId.trim() });
+      if (!native?.access_token) throw new Error('Google sign-in did not complete.');
+      cachedAccessToken = native.access_token;
+      return {
+        accessToken: native.access_token,
+        profile: {
+          uid: native.profile.id,
+          email: native.profile.email || null,
+          displayName: native.profile.name || null,
+          photoURL: native.profile.picture || null,
+        },
+      };
     }
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -98,7 +100,6 @@ export const setAccessToken = (token: string | null) => {
 };
 
 export const logout = async () => {
-  if (window.electronAPI) await window.electronAPI.googleLogout();
-  else await signOut(auth);
+  await signOut(auth);
   cachedAccessToken = null;
 };

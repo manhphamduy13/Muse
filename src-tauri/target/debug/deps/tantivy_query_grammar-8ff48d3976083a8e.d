@@ -1,0 +1,9 @@
+C:\Users\DELL\Downloads\notion-desktop-ai-&-google-drive-sync\src-tauri\target\debug\deps\tantivy_query_grammar-8ff48d3976083a8e.d: C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\lib.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\infallible.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\occur.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\query_grammar.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\user_input_ast.rs
+
+C:\Users\DELL\Downloads\notion-desktop-ai-&-google-drive-sync\src-tauri\target\debug\deps\libtantivy_query_grammar-8ff48d3976083a8e.rmeta: C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\lib.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\infallible.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\occur.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\query_grammar.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\user_input_ast.rs
+
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\lib.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\infallible.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\occur.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\query_grammar.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tantivy-query-grammar-0.22.0\src\user_input_ast.rs:

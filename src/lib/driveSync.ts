@@ -1,5 +1,7 @@
-import { Page } from '../types';
+import type { Page, Teamspace } from '../types';
 import { getAccessToken } from './auth';
+import { createWorkspaceDocument, parseWorkspaceDocument } from './workspaceFile';
+import type { WorkspaceDocument } from './workspaceFile';
 
 const DRIVE_FILE_NAME = 'muse_workspace_db.json';
 
@@ -14,6 +16,7 @@ export interface WorkspaceDriveData {
   appName: string;
   updatedAt: string;
   pages: Page[];
+  teamspaces?: Teamspace[];
 }
 
 /**
@@ -47,7 +50,7 @@ export async function findDriveWorkspaceFile(): Promise<DriveFileInfo | null> {
 /**
  * Downloads workspace pages from Google Drive
  */
-export async function downloadFromDrive(fileId: string): Promise<Page[]> {
+export async function downloadFromDrive(fileId: string): Promise<Pick<WorkspaceDocument, 'pages' | 'teamspaces'>> {
   const token = await getAccessToken();
   if (!token) throw new Error('Google Drive is not connected.');
 
@@ -62,23 +65,17 @@ export async function downloadFromDrive(fileId: string): Promise<Page[]> {
     throw new Error(`Unable to download the Google Drive database (${response.status}).`);
   }
 
-  const data: WorkspaceDriveData = await response.json();
-  return data.pages || [];
+  return parseWorkspaceDocument(await response.json());
 }
 
 /**
  * Uploads (create or update) workspace pages to Google Drive
  */
-export async function uploadToDrive(pages: Page[], existingFileId?: string | null): Promise<DriveFileInfo> {
+export async function uploadToDrive(pages: Page[], teamspaces: Teamspace[], existingFileId?: string | null): Promise<DriveFileInfo> {
   const token = await getAccessToken();
   if (!token) throw new Error('Google Drive is not connected.');
 
-  const payload: WorkspaceDriveData = {
-    version: 1,
-    appName: 'Muse',
-    updatedAt: new Date().toISOString(),
-    pages,
-  };
+  const payload = createWorkspaceDocument(pages, teamspaces);
 
   const fileContent = JSON.stringify(payload, null, 2);
 
@@ -156,6 +153,27 @@ export async function uploadToDrive(pages: Page[], existingFileId?: string | nul
       name: created.name || DRIVE_FILE_NAME,
       modifiedTime: new Date().toISOString(),
     };
+  }
+}
+
+/** Grants another Google account editor access to the shared workspace file. */
+export async function shareDriveWorkspace(fileId: string, emailAddress: string): Promise<void> {
+  const token = await getAccessToken();
+  if (!token) throw new Error('Google Drive is not connected.');
+  const email = emailAddress.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Enter a valid email address.');
+
+  const response = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/permissions?sendNotificationEmail=true`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: email }),
+    }
+  );
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Unable to share this workspace (${response.status}): ${detail}`);
   }
 }
 

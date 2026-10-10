@@ -1,0 +1,9 @@
+C:\Users\DELL\Downloads\notion-desktop-ai-&-google-drive-sync\src-tauri\target\debug\deps\bitpacking-8c5975a37823a01d.d: C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\lib.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros_simple.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker1x_simple.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker4x_simple.rs
+
+C:\Users\DELL\Downloads\notion-desktop-ai-&-google-drive-sync\src-tauri\target\debug\deps\libbitpacking-8c5975a37823a01d.rmeta: C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\lib.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros_simple.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker1x_simple.rs C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker4x_simple.rs
+
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\lib.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\macros_simple.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker1x_simple.rs:
+C:\Users\DELL\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\bitpacking-0.9.3\src\bitpacker4x_simple.rs:
