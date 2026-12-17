@@ -38,7 +38,7 @@
   const items: SlashActionItem[] = [
     {
       id: 'ai-prompt',
-      title: 'Ask Notion AI',
+      title: 'Ask Muse AI',
       description: 'Draft, brainstorm, summarize, or translate',
       category: 'ai',
       iconName: 'sparkles',
@@ -134,6 +134,15 @@
       iconName: 'sigma',
       keywords: ['math', 'equation', 'katex', 'latex', 'formula'],
       execute: () => onInsertBlock('math'),
+    },
+    {
+      id: 'inline-math-equation',
+      title: 'Inline equation',
+      description: 'Insert LaTeX within the current text line',
+      category: 'advanced',
+      iconName: 'sigma',
+      keywords: ['inline', 'math', 'equation', 'katex', 'latex', 'formula'],
+      execute: () => onInsertBlock('inline-math'),
     },
     {
       id: 'mermaid-diagram',

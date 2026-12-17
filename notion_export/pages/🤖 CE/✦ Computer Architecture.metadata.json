@@ -1,0 +1,17 @@
+{
+  "id": "page-1791989336396",
+  "title": "Computer Architecture",
+  "icon": "✦",
+  "coverImage": "/cover.png?v=320",
+  "parentId": null,
+  "createdAt": 1791989336396,
+  "updatedAt": 1791990509847,
+  "isFavorite": false,
+  "isVerified": false,
+  "isLocked": false,
+  "pageType": "document",
+  "teamspaceId": "ts-07cbb737-a9c8-4a13-90a9-9c7c8a08cc31",
+  "createdAtISO": "2026-10-14T14:48:56.396000+00:00",
+  "updatedAtISO": "2026-10-14T15:08:29.847000+00:00",
+  "teamspaceName": "CE"
+}

@@ -9,6 +9,9 @@
   let right = $state(0);
   let height = $state(48);
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  let pointerFrame = 0;
+  let lastPointerScan = 0;
+  let pendingPointer: { x: number; y: number } | null = null;
 
   function isScrollable(element: HTMLElement) {
     const style = getComputedStyle(element);
@@ -47,11 +50,29 @@
   onMount(() => {
     const move = (event: PointerEvent) => {
       if (dragging) return;
-      const target = findScroller(event.clientX, event.clientY);
-      if (!target) { if (!hovering) visible = false; return; }
-      const rect = target.getBoundingClientRect();
-      if (rect.right - event.clientX <= 28 && event.clientX <= rect.right + 4) reveal(target, 650);
-      else if (!hovering) visible = false;
+      pendingPointer = { x: event.clientX, y: event.clientY };
+      if (pointerFrame) return;
+      pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        const point = pendingPointer;
+        pendingPointer = null;
+        if (!point) return;
+        const now = performance.now();
+        let target: HTMLElement | null = null;
+        if (scroller?.isConnected) {
+          const currentRect = scroller.getBoundingClientRect();
+          if (point.y >= currentRect.top && point.y <= currentRect.bottom && Math.abs(currentRect.right - point.x) <= 32) target = scroller;
+        }
+        if (!target) {
+          if (now - lastPointerScan < 72) return;
+          lastPointerScan = now;
+          target = findScroller(point.x, point.y);
+        }
+        if (!target) { if (!hovering) visible = false; return; }
+        const rect = target.getBoundingClientRect();
+        if (rect.right - point.x <= 28 && point.x <= rect.right + 4) reveal(target, 650);
+        else if (!hovering) visible = false;
+      });
     };
     const scroll = (event: Event) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
@@ -65,6 +86,7 @@
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', resize);
+      if (pointerFrame) cancelAnimationFrame(pointerFrame);
       if (hideTimer) clearTimeout(hideTimer);
     };
   });

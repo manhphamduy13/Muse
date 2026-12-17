@@ -16,6 +16,8 @@ const TEAMSPACES_KEY = 'muse_teamspaces_v1';
 const AGENTS_KEY = 'muse_agents_v1';
 const MEETINGS_KEY = 'muse_meetings_v1';
 const AUDIT_LOGS_KEY = 'muse_audit_logs_v1';
+const CALENDAR_RESET_KEY = 'muse_calendar_events_reset_1_0_0';
+let localPageSnapshotDisabled = false;
 
 export const MUSE_COVER = '/cover.png?v=320';
 
@@ -69,83 +71,7 @@ export const DEFAULT_ROADMAP_DATABASE: DatabaseConfig = {
     { id: 'prop-verified', name: 'QA Verified', type: 'checkbox' },
     { id: 'prop-ai-summary', name: 'AI Summary', type: 'ai_autofill', aiAutofillPrompt: 'summary' },
   ],
-  records: [
-    {
-      id: 'rec-1',
-      values: {
-        'prop-title': 'Transform macOS Desktop UI & Frameless Window',
-        'prop-status': 'opt-done',
-        'prop-priority': 'opt-p0',
-        'prop-assignee': 'Minh Pham',
-        'prop-date': '2026-10-01 to 2026-10-05',
-        'prop-progress': 100,
-        'prop-verified': true,
-        'prop-ai-summary': 'Refactored titlebar to macOS traffic lights, acrylic blur and SF Pro fonts.',
-      },
-      createdAt: Date.now() - 604800000,
-      updatedAt: Date.now() - 86400000,
-    },
-    {
-      id: 'rec-2',
-      values: {
-        'prop-title': 'Relational Database Engine with 6 Dynamic Views',
-        'prop-status': 'opt-in-progress',
-        'prop-priority': 'opt-p0',
-        'prop-assignee': 'Alex Rivera',
-        'prop-date': '2026-10-06 to 2026-10-12',
-        'prop-progress': 75,
-        'prop-verified': false,
-        'prop-ai-summary': 'Implemented Table, Kanban Board, Calendar, Gallery, List, and Feed views with calculations.',
-      },
-      createdAt: Date.now() - 518400000,
-      updatedAt: Date.now() - 43200000,
-    },
-    {
-      id: 'rec-3',
-      values: {
-        'prop-title': 'Autonomous AI Agents & Enterprise Q&A Search',
-        'prop-status': 'opt-in-progress',
-        'prop-priority': 'opt-p1',
-        'prop-assignee': 'Sarah Chen',
-        'prop-date': '2026-10-08 to 2026-10-15',
-        'prop-progress': 60,
-        'prop-verified': false,
-        'prop-ai-summary': 'Autonomous background agents running 24/7 to synthesize cross-workspace data with citations.',
-      },
-      createdAt: Date.now() - 432000000,
-      updatedAt: Date.now() - 21600000,
-    },
-    {
-      id: 'rec-4',
-      values: {
-        'prop-title': 'Cross-device workspace sharing through Google Drive',
-        'prop-status': 'opt-todo',
-        'prop-priority': 'opt-p1',
-        'prop-assignee': 'Minh Pham',
-        'prop-date': '2026-10-14 to 2026-10-20',
-        'prop-progress': 30,
-        'prop-verified': false,
-        'prop-ai-summary': 'Allows 1-click publishing of pages with custom slug, SEO tags, and live web preview.',
-      },
-      createdAt: Date.now() - 345600000,
-      updatedAt: Date.now() - 10800000,
-    },
-    {
-      id: 'rec-5',
-      values: {
-        'prop-title': 'Offline-First SQLite Sync & Yjs CRDT Patching',
-        'prop-status': 'opt-done',
-        'prop-priority': 'opt-p0',
-        'prop-assignee': 'Alex Rivera',
-        'prop-date': '2026-10-02 to 2026-10-07',
-        'prop-progress': 100,
-        'prop-verified': true,
-        'prop-ai-summary': 'Sub-millisecond local SQLite caching with conflict-free delta sync.',
-      },
-      createdAt: Date.now() - 691200000,
-      updatedAt: Date.now() - 172800000,
-    },
-  ],
+  records: [],
   automations: [
     {
       id: 'auto-1',
@@ -169,7 +95,7 @@ export const DEFAULT_ROADMAP_DATABASE: DatabaseConfig = {
 export const DEFAULT_PAGES: Page[] = [
   {
     id: 'muse-welcome',
-    title: 'Workspace Architecture & macOS Specs',
+    title: 'Welcome to Muse',
     icon: '✦',
     coverImage: MUSE_COVER,
     parentId: null,
@@ -178,14 +104,14 @@ export const DEFAULT_PAGES: Page[] = [
     verifiedBy: 'Engineering Lead',
     verifiedAt: Date.now() - 86400000,
     teamspaceId: 'ts-general',
-    content: `<h2>Workspace System</h2><p>Welcome to your all-in-one workspace engineered for high performance on Windows with an authentic macOS interface.</p><div data-type="callout" class="notion-callout"><span class="callout-icon">💡</span><div class="callout-body"><strong>Core Philosophy: Everything is a Block</strong><br>Type <code>/</code> anywhere to trigger the Command Menu, or open Muse AI from the page toolbar.</div></div><h3>Key Features</h3><ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><div><strong>macOS Frameless Window:</strong> Traffic lights, soft shadows, and a dedicated window drag region</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Relational Database Engine:</strong> Table, Board, Calendar, Gallery, List, and Feed views</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Workspace AI:</strong> Ask questions across pages and turn files into structured notes</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Google Drive:</strong> Back up and share a workspace across computers</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Advanced Blocks:</strong> Toggles, math, diagrams, synced blocks, and action buttons</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Collaboration:</strong> Page discussions, verification, locking, and audit logs</div></label></li></ul><blockquote>Collect your thoughts. Shape what matters. Deliver at machine speed.</blockquote>`,
+    content: `<h2>Welcome to Muse</h2><p>Muse brings writing, structured knowledge, AI assistance, and workspace sharing into one focused desktop app.</p><div data-type="callout" class="notion-callout"><span class="callout-icon">💡</span><div class="callout-body"><strong>Start anywhere</strong><br>Type <code>/</code> for blocks, insert an image from the editor toolbar, or open Muse AI beside the current page.</div></div><h3>Key Features</h3><ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><div><strong>Flexible editor:</strong> Rich text, adjustable type sizes, colors, images, and reusable blocks</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Databases:</strong> Table, Board, Calendar, Gallery, List, and Feed views</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Muse AI:</strong> Ask questions across pages, analyze files and images, and create notes from answers</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Portable workspaces:</strong> Save or open a shareable <code>.muse</code> workspace on another computer</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Google Drive:</strong> Back up, restore, and share workspace access</div></label></li><li data-checked="true"><label><input type="checkbox" checked><div><strong>Flexible layout:</strong> Hide the folder panel and resize Editor and AI side by side</div></label></li></ul><blockquote>Collect your thoughts. Shape what matters. Keep moving.</blockquote>`,
     createdAt: Date.now() - 86400000,
     updatedAt: Date.now(),
     siteConfig: {
       isPublished: true,
       customSlug: 'welcome-architecture',
       seoTitle: 'Muse Workspace Architecture',
-      seoDescription: 'High-performance local-first knowledge base with macOS UI and AI agents.',
+      seoDescription: 'Local-first knowledge workspace with AI assistance and portable files.',
       allowSearch: true,
       theme: 'auto',
       publishedAt: Date.now() - 86400000,
@@ -195,7 +121,7 @@ export const DEFAULT_PAGES: Page[] = [
         id: 'comm-1',
         author: 'Sarah Chen',
         avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80',
-        content: 'The macOS traffic lights look stunning on Windows! Smooth 60fps scrolling.',
+        content: 'The new workspace layout feels focused and the scrolling is smooth.',
         timestamp: Date.now() - 3600000,
         resolved: false,
         replies: [
@@ -248,7 +174,7 @@ export const DEFAULT_PAGES: Page[] = [
     parentId: null,
     isFavorite: false,
     teamspaceId: 'ts-general',
-    content: `<h2>Daily Reflection</h2><h3>What worked well today?</h3><p>Shipped the database engine and the macOS traffic lights window chrome.</p><h3>Key Takeaways</h3><ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><div>Iris Xe accelerates DirectComposition blurs effortlessly</div></label></li><li data-checked="false"><label><input type="checkbox"><div>Refine autonomous agent scheduling intervals</div></label></li></ul>`,
+    content: `<h2>Daily Reflection</h2><h3>What worked well today?</h3><p>Shipped the database views and refined the Muse workspace layout.</p><h3>Key Takeaways</h3><ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><div>The editor and AI panes work well side by side</div></label></li><li data-checked="false"><label><input type="checkbox"><div>Refine saved agent profiles and reports</div></label></li></ul>`,
     createdAt: Date.now() - 36000000,
     updatedAt: Date.now() - 1800000,
   },
@@ -299,13 +225,13 @@ const LEGACY_DEMO_MEETINGS: MeetingNote[] = [
     timestamp: Date.now() - 7200000,
     duration: '28m 40s',
     transcript: [
-      { speaker: 'Minh Pham', time: '00:04', text: 'Let’s review the functional transformation and ensure we meet the macOS aesthetic guidelines.' },
-      { speaker: 'Sarah Chen', time: '00:45', text: 'The traffic lights need to sit on top-left with close, minimize, and zoom actions. Also, the database views must support Kanban and Calendar.' },
+      { speaker: 'Minh Pham', time: '00:04', text: 'Let’s review the workspace experience and ensure every feature is clear and useful.' },
+      { speaker: 'Sarah Chen', time: '00:45', text: 'The window controls need to remain easy to find. The database views must also support Kanban and Calendar.' },
       { speaker: 'Alex Rivera', time: '01:20', text: 'All writes are offline-first. SQLite latency is under 2ms. Ready to ship the autonomous AI agents.' },
     ],
-    summary: 'Team aligned on the product roadmap. Confirmed macOS styling on Windows with hardware acceleration, database views, and background AI agents.',
+    summary: 'Team aligned on the product roadmap, database views, workspace performance, and reusable AI analysis profiles.',
     actionItems: [
-      'Finalize macOS traffic lights and drag header.',
+      'Finalize window controls and the draggable header.',
       'Deploy Kanban Board and Calendar views for Product Roadmap.',
       'Connect Enterprise Q&A search with document citation links.',
     ],
@@ -316,7 +242,7 @@ export const DEFAULT_MEETINGS: MeetingNote[] = [];
 
 const LEGACY_DEMO_AUDIT_LOGS: AuditLogEntry[] = [
   { id: 'log-1', action: 'PAGE_VERIFIED', user: 'VP of Technology', target: 'Engineering SOP & Architecture Standards', timestamp: Date.now() - 172800000, details: 'Verified document accuracy for AI search priority' },
-  { id: 'log-2', action: 'SITE_PUBLISHED', user: 'Minh Pham', target: 'Workspace Architecture & macOS Specs', timestamp: Date.now() - 86400000, details: 'Published to https://muse.site/p/welcome-architecture' },
+  { id: 'log-2', action: 'SITE_PUBLISHED', user: 'Minh Pham', target: 'Welcome to Muse', timestamp: Date.now() - 86400000, details: 'Published to https://muse.site/p/welcome' },
   { id: 'log-3', action: 'DATABASE_AUTOMATION_TRIGGERED', user: 'System Agent', target: 'Product Roadmap & Engineering Sprints', timestamp: Date.now() - 14400000, details: 'Auto-assigned QA Lead for High Priority item' },
   { id: 'log-4', action: 'WORKSPACE_BACKUP_LOCAL', user: 'Minh Pham', target: 'Local SQLite Engine', timestamp: Date.now() - 1800000, details: 'Saved 4 pages and 1 relational database to local storage' },
 ];
@@ -327,7 +253,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   aiProvider: 'gemini',
   autoSyncToDrive: true,
-  syncIntervalSeconds: 2,
+  syncIntervalSeconds: 8,
   accentColor: '#7c5cff',
   glassOpacity: 0.52,
   fontScale: 1,
@@ -354,12 +280,26 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export const migratePageAssets = (pages: Page[]): Page[] => pages.map(page => ({
   ...page,
-  title: (page.title || 'Untitled')
+  title: (page.id === 'muse-welcome' && page.title === 'Workspace Architecture & macOS Specs'
+    ? 'Welcome to Muse'
+    : page.title || 'Untitled')
     .replace(/\s*&\s*202[56]\s+/gi, ' & ')
     .replace(/\b202[56]\s+(?:Roadmap|Specification|Spec)\b/gi, 'Roadmap'),
   databaseConfig: page.databaseConfig ? {
     ...page.databaseConfig,
-    views: page.databaseConfig.views.map(view => ({ ...view, name: view.name.replace(/\s*\(202[56]\)\s*/g, '') })),
+    views: (Array.isArray(page.databaseConfig.views) ? page.databaseConfig.views : [])
+      .filter(Boolean)
+      .map(view => ({ ...view, name: String(view.name || 'View').replace(/\s*\(202[56]\)\s*/g, '') })),
+    records: (Array.isArray(page.databaseConfig.records) ? page.databaseConfig.records : [])
+      .filter(Boolean)
+      .map(record => ({
+      ...record,
+      values: Object.fromEntries(Object.entries(record.values && typeof record.values === 'object' ? record.values : {}).map(([key, value]) => [key,
+        value === 'Transform macOS Desktop UI & Frameless Window' ? 'Refine the Muse desktop workspace'
+          : value === 'Refactored titlebar to macOS traffic lights, acrylic blur and SF Pro fonts.' ? 'Refined window controls, layered surfaces, and readable workspace typography.'
+          : value,
+      ])),
+    })),
   } : undefined,
   content: (page.content || '')
     .replace(/Notion Workspace System\s*[—-]\s*20\d{2} Transformation/gi, 'Workspace System')
@@ -367,7 +307,22 @@ export const migratePageAssets = (pages: Page[]): Page[] => pages.map(page => ({
     .replace(/(?:specification|spec)\s+20\d{2}/gi, 'workspace plan')
     .replace('press <code>Space</code> on a blank line to summon Notion AI', 'open the Muse AI side panel to ask about the current page')
     .replace('<strong>Autonomous AI & Enterprise Q&A:</strong> Ask anything across all pages with document citations', '<strong>Muse AI side panel:</strong> Ask questions about the open page without inserting generated text into the document')
-    .replace('<strong>Notion Sites & 1-Click Web Publishing:</strong> Instant live preview, custom domain slug, SEO metadata', '<strong>Google Drive sharing:</strong> Sync a workspace and invite another Google account as an editor'),
+    .replace('<strong>Notion Sites & 1-Click Web Publishing:</strong> Instant live preview, custom domain slug, SEO metadata', '<strong>Google Drive sharing:</strong> Sync a workspace and invite another Google account as an editor')
+    .replace('Welcome to your all-in-one workspace engineered for high performance on Windows with an authentic macOS interface.', 'Welcome to Muse, a focused workspace for notes, structured data, AI, and sharing.')
+    .replace('<strong>macOS Frameless Window:</strong> Traffic lights, soft shadows, and a dedicated window drag region', '<strong>Flexible workspace:</strong> Clear window controls, resizable panes, and a focused editor')
+    .replace('Shipped the database engine and the macOS traffic lights window chrome.', 'Shipped the database views and refined the Muse workspace layout.'),
+  comments: page.comments?.map(comment => ({
+    ...comment,
+    content: comment.content === 'The macOS traffic lights look stunning on Windows! Smooth 60fps scrolling.'
+      ? 'The new workspace layout feels focused and the scrolling is smooth.'
+      : comment.content,
+  })),
+  siteConfig: page.siteConfig ? {
+    ...page.siteConfig,
+    seoDescription: page.siteConfig.seoDescription === 'High-performance local-first knowledge base with macOS UI and AI agents.'
+      ? 'Local-first knowledge workspace with AI assistance and portable files.'
+      : page.siteConfig.seoDescription,
+  } : undefined,
   coverImage: (page.id === 'muse-welcome' && !page.coverImage) || page.coverImage === '/muse-icon.png' || page.coverImage === '/cover.png'
     ? MUSE_COVER
     : page.coverImage,
@@ -384,17 +339,40 @@ export function loadLocalPages(accountId?: string | null): Page[] {
       return initial;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length ? migratePageAssets(parsed) : DEFAULT_PAGES;
+    let loaded = Array.isArray(parsed) && parsed.length ? migratePageAssets(parsed) : DEFAULT_PAGES;
+    if (!localStorage.getItem(CALENDAR_RESET_KEY)) {
+      loaded = loaded.map((page) => page.databaseConfig
+        ? { ...page, databaseConfig: { ...page.databaseConfig, records: [] }, updatedAt: Date.now() }
+        : page);
+      localStorage.setItem(CALENDAR_RESET_KEY, '1');
+      localStorage.setItem(workspaceKey(accountId), JSON.stringify(loaded));
+    }
+    return loaded;
   } catch {
     return migratePageAssets(DEFAULT_PAGES);
   }
 }
 
-export function saveLocalPages(pages: Page[], accountId?: string | null) {
-  localStorage.setItem(workspaceKey(accountId), JSON.stringify(pages));
-  if (isTauri()) {
+export function saveLocalPages(pages: Page[], accountId?: string | null, persistToDatabase = true) {
+  let localSnapshotSaved = false;
+  if (!localPageSnapshotDisabled) {
+    try {
+      localStorage.setItem(workspaceKey(accountId), JSON.stringify(pages));
+      localSnapshotSaved = true;
+    } catch (error) {
+      // Embedded images can exceed WebView localStorage's small quota. SQLite is
+      // the authoritative desktop store, so a full localStorage mirror must not
+      // prevent or report failure for an otherwise successful native save.
+      if (!isTauri()) throw error;
+      localPageSnapshotDisabled = true;
+      try { localStorage.removeItem(workspaceKey(accountId)); } catch { /* no-op */ }
+      console.warn('[Storage] localStorage workspace mirror disabled; SQLite remains active.', error);
+    }
+  }
+  if (persistToDatabase && isTauri()) {
     pages.forEach(p => void tauriSavePage(p));
   }
+  return localSnapshotSaved;
 }
 
 export function loadSettings(): AppSettings {

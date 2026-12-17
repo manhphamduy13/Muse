@@ -36,7 +36,7 @@ if ($requiresSafePath) {
   # GNU windres cannot reliably preprocess resource paths containing '&'.
   # Stage only the build inputs in a stable temporary path and copy artifacts back.
   $tempBase = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
-  $buildRoot = [System.IO.Path]::GetFullPath((Join-Path $tempBase 'muse-notion-tauri-build'))
+  $buildRoot = [System.IO.Path]::GetFullPath((Join-Path $tempBase 'muse-tauri-build'))
   if (-not $buildRoot.StartsWith($tempBase, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to prepare an unsafe staging path: $buildRoot"
   }
@@ -74,12 +74,9 @@ if ($requiresSafePath) {
 Write-Host '>>> Building Tauri desktop application...'
 Push-Location $buildRoot
 try {
-  $tauriArgs = @($tauriCli, 'build')
-  if ($requiresSafePath) {
-    # NSIS produces a standard Windows setup executable and avoids WiX's
-    # path-sensitive light.exe step on the GNU toolchain.
-    $tauriArgs += @('--bundles', 'nsis')
-  }
+  # NSIS is the canonical Windows installer. Building only this target avoids
+  # loading the WiX/MSI toolchain and saves substantial build time and memory.
+  $tauriArgs = @($tauriCli, 'build', '--bundles', 'nsis')
   & node @tauriArgs
   if ($LASTEXITCODE -ne 0) { throw "Tauri build failed with exit code $LASTEXITCODE." }
 } finally {
@@ -95,16 +92,19 @@ if ($requiresSafePath) {
   if (Test-Path -LiteralPath (Join-Path $stageRelease 'bundle')) {
     Copy-Item -LiteralPath (Join-Path $stageRelease 'bundle') -Destination $destinationRelease -Recurse -Force
   }
-  $portableSource = Join-Path $stageRelease 'muse-notion.exe'
+  $portableSource = Join-Path $stageRelease 'muse.exe'
   $webViewLoaderSource = Join-Path $stageRelease 'WebView2Loader.dll'
-  $portableDirectory = Join-Path $artifactRelease "Muse-Notion-$appVersion-Portable"
-  $setupSource = Join-Path $stageRelease "bundle\nsis\Muse Notion_${appVersion}_x64-setup.exe"
+  $setupCandidates = @(
+    (Join-Path $stageRelease "bundle\nsis\Muse_${appVersion}_x64-setup.exe"),
+    (Join-Path $stageRelease "bundle\nsis\Muse Notion_${appVersion}_x64-setup.exe")
+  )
+  $portableDirectory = Join-Path $artifactRelease "Muse-$appVersion-Portable"
+
   if (Test-Path -LiteralPath $portableSource) {
     New-Item -ItemType Directory -Path $portableDirectory -Force | Out-Null
-    Copy-Item -LiteralPath $portableSource -Destination (Join-Path $portableDirectory "Muse-Notion-$appVersion-Portable.exe") -Force
+    Copy-Item -LiteralPath $portableSource -Destination (Join-Path $portableDirectory "Muse-$appVersion-Portable.exe") -Force
     foreach ($portableDestination in @(
-      (Join-Path $destinationRelease 'muse-notion.exe'),
-      (Join-Path $artifactRelease "Muse-Notion-$appVersion-Portable.exe")
+      (Join-Path $destinationRelease 'muse.exe')
     )) {
       try {
         Copy-Item -LiteralPath $portableSource -Destination $portableDestination -Force
@@ -116,8 +116,7 @@ if ($requiresSafePath) {
   if (Test-Path -LiteralPath $webViewLoaderSource) {
     Copy-Item -LiteralPath $webViewLoaderSource -Destination (Join-Path $portableDirectory 'WebView2Loader.dll') -Force
     foreach ($loaderDestination in @(
-      (Join-Path $destinationRelease 'WebView2Loader.dll'),
-      (Join-Path $artifactRelease 'WebView2Loader.dll')
+      (Join-Path $destinationRelease 'WebView2Loader.dll')
     )) {
       try {
         Copy-Item -LiteralPath $webViewLoaderSource -Destination $loaderDestination -Force
@@ -126,8 +125,11 @@ if ($requiresSafePath) {
       }
     }
   }
-  if (Test-Path -LiteralPath $setupSource) {
-    Copy-Item -LiteralPath $setupSource -Destination (Join-Path $artifactRelease "Muse-Notion-$appVersion-Setup.exe") -Force
+  foreach ($setupCandidate in $setupCandidates) {
+    if (Test-Path -LiteralPath $setupCandidate) {
+      Copy-Item -LiteralPath $setupCandidate -Destination (Join-Path $artifactRelease "Muse-$appVersion-Setup.exe") -Force
+      break
+    }
   }
 }
 
@@ -135,23 +137,39 @@ if (-not $requiresSafePath) {
   $stageRelease = Join-Path $projectRoot 'src-tauri\target\release'
   $artifactRelease = Join-Path $projectRoot 'release'
   New-Item -ItemType Directory -Path $artifactRelease -Force | Out-Null
-  $portableSource = Join-Path $stageRelease 'muse-notion.exe'
+  $portableSource = Join-Path $stageRelease 'muse.exe'
   $webViewLoaderSource = Join-Path $stageRelease 'WebView2Loader.dll'
   $setupCandidates = @(
+    (Join-Path $stageRelease "bundle\nsis\Muse_${appVersion}_x64-setup.exe"),
     (Join-Path $stageRelease "bundle\nsis\Muse Notion_${appVersion}_x64-setup.exe"),
+    (Join-Path $stageRelease "bundle\msi\Muse_${appVersion}_x64_en-US.msi"),
     (Join-Path $stageRelease "bundle\msi\Muse Notion_${appVersion}_x64_en-US.msi")
   )
+  $portableDirectory = Join-Path $artifactRelease "Muse-$appVersion-Portable"
+
   if (Test-Path -LiteralPath $portableSource) {
-    Copy-Item -LiteralPath $portableSource -Destination (Join-Path $artifactRelease "Muse-Notion-$appVersion-Portable.exe") -Force
+    New-Item -ItemType Directory -Path $portableDirectory -Force | Out-Null
+    Copy-Item -LiteralPath $portableSource -Destination (Join-Path $portableDirectory "Muse-$appVersion-Portable.exe") -Force
   }
   if (Test-Path -LiteralPath $webViewLoaderSource) {
-    Copy-Item -LiteralPath $webViewLoaderSource -Destination (Join-Path $artifactRelease 'WebView2Loader.dll') -Force
+    Copy-Item -LiteralPath $webViewLoaderSource -Destination (Join-Path $portableDirectory 'WebView2Loader.dll') -Force
   }
-  foreach ($setupSource in $setupCandidates) {
-    if (Test-Path -LiteralPath $setupSource) {
-      Copy-Item -LiteralPath $setupSource -Destination (Join-Path $artifactRelease ([System.IO.Path]::GetFileName($setupSource))) -Force
+  foreach ($setupCandidate in $setupCandidates) {
+    if (Test-Path -LiteralPath $setupCandidate) {
+      Copy-Item -LiteralPath $setupCandidate -Destination (Join-Path $artifactRelease "Muse-$appVersion-Setup.exe") -Force
+      break
     }
   }
+}
+
+# Package the portable directory into one distributable file so each release
+# always contains exactly Setup.exe and Portable.zip.
+$portableDirectory = Join-Path $artifactRelease "Muse-$appVersion-Portable"
+$portableZip = Join-Path $artifactRelease "Muse-$appVersion-Portable.zip"
+if (Test-Path -LiteralPath $portableDirectory) {
+  if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
+  Compress-Archive -Path (Join-Path $portableDirectory '*') -DestinationPath $portableZip -CompressionLevel Optimal
+  Remove-Item -LiteralPath $portableDirectory -Recurse -Force
 }
 
 # A successful build leaves one canonical release only. The stable Tauri
@@ -161,13 +179,11 @@ if (-not $artifactRelease.StartsWith($projectRoot, [System.StringComparison]::Or
   throw "Refusing to clean an unsafe release path: $artifactRelease"
 }
 $keepArtifacts = @(
-  "Muse-Notion-$appVersion-Setup.exe",
-  "Muse-Notion-$appVersion-Portable.exe",
-  "Muse-Notion-$appVersion-Portable",
-  'WebView2Loader.dll'
+  "Muse-$appVersion-Setup.exe",
+  "Muse-$appVersion-Portable.zip"
 )
 Get-ChildItem -LiteralPath $artifactRelease -Force | Where-Object {
-  $_.Name -like 'Muse-Notion-*' -and $_.Name -notin $keepArtifacts
+  ($_.Name -like 'Muse-*' -or $_.Name -like 'Muse Notion_*' -or $_.Name -eq 'WebView2Loader.dll') -and $_.Name -notin $keepArtifacts
 } | ForEach-Object {
   try {
     Remove-Item -LiteralPath $_.FullName -Recurse -Force

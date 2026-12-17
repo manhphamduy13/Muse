@@ -7,12 +7,12 @@
   }>();
 
   const features = [
-    { icon: 'layers', title: 'Svelte 5 + Tiptap Core', text: 'Ultra-lightweight reactive DOM without virtual DOM overhead, achieving sub-millisecond input response.' },
-    { icon: 'shield-check', title: 'Tauri 2.0 Rust Core', text: 'Native memory footprint under 40MB RAM and sub-1% idle CPU on Intel Core i5-1135G7.' },
-    { icon: 'database', title: 'Embedded SQLite DB', text: 'Sub-millisecond ACID storage engine with WAL journal mode, preserving notes offline permanently.' },
-    { icon: 'sun-moon', title: 'macOS HIG on Windows', text: 'Authentic macOS traffic lights, translucent acrylic vibrancy, sheet modals and typography.' },
-    { icon: 'sparkles', title: 'Gemini 2.5 Flash + Agents', text: 'Direct streaming local AI, enterprise Q&A citations, autonomous background monitoring agents.' },
-    { icon: 'cloud', title: 'Google Drive Sync', text: 'Two-way background synchronization with conflict-free offline change log tracking.' },
+    { icon: 'file-text', title: 'Flexible editor', text: 'Write rich notes, change text size and colors, insert images, and organize content with reusable blocks.' },
+    { icon: 'sparkles', title: 'Muse AI beside your work', text: 'Ask about the current page, follow the live progress, analyze files or images, and turn an answer into a note.' },
+    { icon: 'folder', title: 'Portable workspaces', text: 'Save or open a complete workspace as a shareable .muse file and move it between computers.' },
+    { icon: 'cloud', title: 'Google Drive sync', text: 'Push a local workspace to Drive, pull it on another device, and share access with another Google account.' },
+    { icon: 'database', title: 'Pages and databases', text: 'Build nested pages and manage structured information with table, board, calendar, gallery, list, and feed views.' },
+    { icon: 'bot', title: 'Reusable AI agents', text: 'Save analysis profiles, run them against active workspace pages, and receive a concise report with next actions.' },
   ];
 </script>
 
@@ -23,12 +23,10 @@
     <section class="architecture-panel glass-panel muse-architecture animate-scale-in" onclick={(e) => e.stopPropagation()}>
       <header class="flex items-center justify-between pb-3 border-b border-white/10">
         <div class="flex items-center gap-2">
-          <span class="preferences-icon">
-            <Icon name="code" size={18} />
-          </span>
+          <span class="preferences-icon"><Icon name="sparkles" size={18} /></span>
           <div>
-            <h2 class="text-base font-semibold text-white">Muse Architecture (Tauri 2.0 + Svelte 5)</h2>
-            <p class="text-xs text-muted">Native Tauri 2.0 + Rust Core + Svelte 5 with macOS HIG styling.</p>
+            <h2 class="text-base font-semibold">Muse — App Introduction</h2>
+            <p class="text-xs text-muted">A focused workspace for notes, structured data, AI, and cross-device sharing.</p>
           </div>
         </div>
         <button class="mac-icon-btn subtle" onclick={onClose} aria-label="Close">
@@ -37,22 +35,20 @@
       </header>
 
       <div class="architecture-grid grid grid-cols-1 md:grid-cols-2 gap-3.5 my-4">
-        {#each features as f}
-          <article class="p-3 rounded-xl bg-white/5 border border-white/10 flex items-start gap-3">
-            <div class="text-accent mt-0.5">
-              <Icon name={f.icon} size={19} />
-            </div>
+        {#each features as feature}
+          <article class="introduction-feature p-3 rounded-xl flex items-start gap-3">
+            <div class="text-accent mt-0.5"><Icon name={feature.icon} size={19} /></div>
             <div>
-              <h3 class="text-xs font-semibold text-white">{f.title}</h3>
-              <p class="text-xs text-muted mt-0.5 leading-relaxed">{f.text}</p>
+              <h3 class="text-xs font-semibold">{feature.title}</h3>
+              <p class="text-xs text-muted mt-0.5 leading-relaxed">{feature.text}</p>
             </div>
           </article>
         {/each}
       </div>
 
-      <div class="architecture-code p-3 rounded-xl bg-black/40 border border-white/10 text-xs font-mono text-muted">
-        <strong class="text-white block mb-1">High-Performance Build Commands</strong>
-        <code>npm run tauri:dev &nbsp; # Dev with Rust Tauri 2.0 backend<br />npm run tauri:build # Produce production binary with SQLite</code>
+      <div class="introduction-tip p-3 rounded-xl text-xs">
+        <strong>Tip</strong>
+        <span>Hide the folder panel when you want more room, then drag the divider between Editor and Muse AI to choose the layout that fits your task.</span>
       </div>
     </section>
   </div>

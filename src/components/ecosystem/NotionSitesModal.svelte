@@ -30,7 +30,7 @@
         isPublished: false,
         customSlug: page.id.replace(/^muse-/, ''),
         seoTitle: page.title,
-        seoDescription: page.content.replace(/<[^>]*>/g, '').slice(0, 150) || 'Published with Notion Sites',
+        seoDescription: page.content.replace(/<[^>]*>/g, '').slice(0, 150) || 'Published with Muse',
         allowSearch: true,
         theme: 'auto',
       };
@@ -83,7 +83,7 @@
             <Icon name="globe" size={18} />
           </span>
           <div>
-            <h3>Notion Sites — 1-Click Web Publishing</h3>
+            <h3>Muse Publish — 1-Click Web Publishing</h3>
             <p class="text-xs text-muted">Instantly turn "{page.title}" into a responsive, SEO-ready public website</p>
           </div>
         </div>

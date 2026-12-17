@@ -1,5 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import ConfirmationDialog from './ConfirmationDialog.svelte';
+  import TeamspaceDialog from './TeamspaceDialog.svelte';
   import { clickOutside } from '../lib/clickOutside';
   import type { Page, DriveSyncState, UserProfile, Teamspace } from '../types';
 
@@ -9,6 +11,7 @@
     syncState = 'idle',
     user = null,
     teamspaces = [],
+    activeTeamspaceId = null,
     onSelectPage,
     onCreatePage,
     onDuplicatePage,
@@ -17,6 +20,10 @@
     onPermanentDeletePage,
     onReorderPages,
     onMovePageToTeamspace,
+    onCreateTeamspace,
+    onUpdateTeamspace,
+    onDeleteTeamspace,
+    onSelectTeamspace,
     onOpenSearch,
     onOpenSettings,
     onOpenProfile,
@@ -32,6 +39,7 @@
     syncState: DriveSyncState;
     user: UserProfile | null;
     teamspaces: Teamspace[];
+    activeTeamspaceId: string | null;
     onSelectPage: (id: string) => void;
     onCreatePage: (parentId?: string | null, type?: 'document' | 'database', teamspaceId?: string | null) => void;
     onDuplicatePage: (id: string) => void;
@@ -40,6 +48,10 @@
     onPermanentDeletePage: (id: string) => void;
     onReorderPages: (sourceId: string, targetId: string, placement?: 'before' | 'inside' | 'after') => void;
     onMovePageToTeamspace: (pageId: string, teamspaceId: string | null) => void;
+    onCreateTeamspace: (name: string, icon: string) => void;
+    onUpdateTeamspace: (teamspaceId: string, name: string, icon: string) => void;
+    onDeleteTeamspace: (teamspaceId: string) => void;
+    onSelectTeamspace: (teamspaceId: string | null) => void;
     onOpenSearch: () => void;
     onOpenSettings: () => void;
     onOpenProfile: () => void;
@@ -56,9 +68,13 @@
     'ts-engineering': true,
   });
   let menuFor = $state<string | null>(null);
+  let moveMenuFor = $state<string | null>(null);
+  let teamspaceMenuFor = $state<string | null>(null);
   let showTrash = $state(false);
   let showTeamspaces = $state(false);
-  let selectedTeamspace = $state<string | null>(null);
+  let isCreateTeamspaceOpen = $state(false);
+  let teamspacePendingEdit = $state<Teamspace | null>(null);
+  let teamspacePendingDelete = $state<Teamspace | null>(null);
   let draggedPageId = $state<string | null>(null);
   let dragOverPageId = $state<string | null>(null);
   let dragPlacement = $state<'before' | 'inside' | 'after'>('before');
@@ -157,7 +173,7 @@
       event.preventDefault();
       updatePointerDropTarget(event.clientX, event.clientY);
       if (dragOverPageId === '__bottom__') {
-        const rootPages = activePages.filter(p => p.parentId === null && (selectedTeamspace ? p.teamspaceId === selectedTeamspace : !p.teamspaceId));
+        const rootPages = activePages.filter(p => p.parentId === null && (activeTeamspaceId ? p.teamspaceId === activeTeamspaceId : !p.teamspaceId));
         const lastPage = rootPages[rootPages.length - 1];
         if (lastPage && lastPage.id !== pointerPageId) onReorderPages(pointerPageId, lastPage.id, 'after');
       } else if (dragOverPageId && dragOverPageId !== pointerPageId) {
@@ -195,6 +211,34 @@
     }
     onSelectPage(pageId);
   }
+
+  function createTeamspace(name: string, icon: string) {
+    onCreateTeamspace(name, icon);
+    isCreateTeamspaceOpen = false;
+    showTeamspaces = true;
+  }
+
+  function saveTeamspace(name: string, icon: string) {
+    if (teamspacePendingEdit) {
+      onUpdateTeamspace(teamspacePendingEdit.id, name, icon);
+      teamspacePendingEdit = null;
+      return;
+    }
+    createTeamspace(name, icon);
+  }
+
+  function closeTeamspaceDialog() {
+    isCreateTeamspaceOpen = false;
+    teamspacePendingEdit = null;
+  }
+
+  function deleteTeamspace() {
+    if (!teamspacePendingDelete) return;
+    const id = teamspacePendingDelete.id;
+    onDeleteTeamspace(id);
+    if (activeTeamspaceId === id) onSelectTeamspace(null);
+    teamspacePendingDelete = null;
+  }
 </script>
 
 {#if isCollapsed}
@@ -205,16 +249,16 @@
     <button class="rail-button" onclick={onOpenSearch} title="Search (⌘K)">
       <Icon name="search" size={16} />
     </button>
-    <button class="rail-button accent" onclick={onOpenAI} title="Notion AI (⌘J)">
+    <button class="rail-button accent" onclick={onOpenAI} title="Muse AI (Ctrl+J)">
       <Icon name="sparkles" size={16} />
     </button>
-    <button class="rail-button" onclick={onOpenCalendar} title="Notion Calendar">
+    <button class="rail-button" onclick={onOpenCalendar} title="Muse Calendar">
       <Icon name="calendar" size={16} />
     </button>
-    <button class="rail-button" onclick={() => onCreatePage(null, 'document')} title="New Page">
+    <button class="rail-button" onclick={() => onCreatePage(null, 'document', activeTeamspaceId)} title="New Page">
       <Icon name="plus" size={16} />
     </button>
-    <button class="rail-button" onclick={() => onCreatePage(null, 'database')} title="New Database">
+    <button class="rail-button" onclick={() => onCreatePage(null, 'database', activeTeamspaceId)} title="New Database">
       <Icon name="database" size={16} />
     </button>
     <span class="rail-spacer"></span>
@@ -230,7 +274,7 @@
         <img src={user?.photoURL || '/avatar.png'} alt="Workspace" />
       </button>
       <div class="workspace-info">
-        <strong>{user?.displayName || 'Notion Workspace'}</strong>
+        <strong>{user?.displayName || 'Muse Workspace'}</strong>
         <span>{user ? 'Drive Connected' : 'Offline-First (SQLite)'}</span>
       </div>
       <button class="mac-icon-btn subtle" onclick={onToggleCollapse} title="Collapse Sidebar (⌘\)">
@@ -247,23 +291,23 @@
       </button>
       <button class="ai-nav" onclick={onOpenAI}>
         <Icon name="sparkles" size={14} />
-        <span>Notion AI &amp; Agents</span>
+        <span>Muse AI &amp; Agents</span>
         <kbd>⌘ J</kbd>
       </button>
       <button onclick={onOpenCalendar}>
         <Icon name="calendar" size={14} />
-        <span>Notion Calendar</span>
+        <span>Muse Calendar</span>
       </button>
       <button onclick={onOpenMeetingNotes}>
         <Icon name="mic" size={14} />
         <span>AI Meeting Notes</span>
       </button>
       <div class="nav-action-row">
-        <button class="new-doc-btn" onclick={() => onCreatePage(null, 'document')}>
+        <button class="new-doc-btn" onclick={() => onCreatePage(null, 'document', activeTeamspaceId)}>
           <Icon name="file-plus" size={13} />
           <span>New Page</span>
         </button>
-        <button class="new-db-btn" onclick={() => onCreatePage(null, 'database')} title="New Relational Database">
+        <button class="new-db-btn" onclick={() => onCreatePage(null, 'database', activeTeamspaceId)} title="New Relational Database">
           <Icon name="database" size={13} />
           <span>New DB</span>
         </button>
@@ -304,13 +348,13 @@
       {/if}
 
       <!-- Teamspaces (Spec Section 6.2) -->
-      {#if teamspaces.length > 0}
         <section class="sidebar-section">
           <header class="sidebar-section-header">
             <button class="section-toggle" onclick={() => (showTeamspaces = !showTeamspaces)} aria-expanded={showTeamspaces}>
               <span>Teamspaces</span>
               <Icon name={showTeamspaces ? 'chevron-down' : 'chevron-right'} size={12} />
             </button>
+            <button class="teamspace-add-button" onclick={() => (isCreateTeamspaceOpen = true)} title="Create teamspace" aria-label="Create teamspace"><Icon name="plus" size={12} /></button>
           </header>
           {#if showTeamspaces}
             <div class="teamspaces-list">
@@ -318,8 +362,8 @@
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
-                class="teamspace-row {selectedTeamspace === ts.id ? 'active' : ''} {dragOverTeamspaceId === ts.id ? 'drag-over' : ''}"
-                onclick={() => (selectedTeamspace = selectedTeamspace === ts.id ? null : ts.id)}
+                class="teamspace-row {activeTeamspaceId === ts.id ? 'active' : ''} {dragOverTeamspaceId === ts.id ? 'drag-over' : ''} {teamspaceMenuFor === ts.id ? 'menu-open' : ''}"
+                onclick={() => onSelectTeamspace(activeTeamspaceId === ts.id ? null : ts.id)}
                 ondragover={(event) => { event.preventDefault(); dragOverTeamspaceId = ts.id; }}
                 ondragleave={() => { if (dragOverTeamspaceId === ts.id) dragOverTeamspaceId = null; }}
                 ondrop={(event) => dropOnTeamspace(ts.id, event)}
@@ -329,12 +373,28 @@
                 <span class="ts-name">{ts.name}</span>
                 <span class="ts-count">{activePages.filter(page => page.teamspaceId === ts.id).length}</span>
                 <span class="ts-tag {ts.access}">{ts.access}</span>
+                <button class="teamspace-delete-button" onpointerdown={(event) => event.stopPropagation()} onclick={(event) => { event.stopPropagation(); teamspaceMenuFor = teamspaceMenuFor === ts.id ? null : ts.id; }} title="Teamspace options" aria-label="Options for {ts.name}"><Icon name="more-horizontal" size={13} /></button>
+                {#if teamspaceMenuFor === ts.id}
+                  <div
+                    class="mac-dropdown-menu sidebar-popover-menu teamspace-popover-menu"
+                    role="menu"
+                    tabindex="-1"
+                    onpointerdown={(event) => event.stopPropagation()}
+                    onclick={(event) => event.stopPropagation()}
+                    use:clickOutside={() => (teamspaceMenuFor = null)}
+                  >
+                    <button class="dropdown-item" onclick={() => { onSelectTeamspace(ts.id); onCreatePage(null, 'document', ts.id); teamspaceMenuFor = null; }}><Icon name="file-plus" size={13} /><span>New Page</span></button>
+                    <button class="dropdown-item" onclick={() => { onSelectTeamspace(ts.id); onCreatePage(null, 'database', ts.id); teamspaceMenuFor = null; }}><Icon name="database" size={13} /><span>New Database</span></button>
+                    <button class="dropdown-item" onclick={() => { teamspacePendingEdit = ts; teamspaceMenuFor = null; }}><Icon name="edit-3" size={13} /><span>Rename &amp; Change Icon</span></button>
+                    <div class="dropdown-divider"></div>
+                    <button class="dropdown-item danger" onclick={() => { teamspacePendingDelete = ts; teamspaceMenuFor = null; }}><Icon name="trash" size={13} /><span>Delete Teamspace</span></button>
+                  </div>
+                {/if}
               </div>
             {/each}
             </div>
           {/if}
         </section>
-      {/if}
 
       <!-- Private Pages Tree -->
       <section class="sidebar-section">
@@ -345,24 +405,25 @@
           ondragleave={() => { if (dragOverTeamspaceId === '__private__') dragOverTeamspaceId = null; }}
           ondrop={(event) => dropOnTeamspace(null, event)}
         >
-          <span>{selectedTeamspace ? teamspaces.find(ts => ts.id === selectedTeamspace)?.name : 'Private'} Pages</span>
+          <span>{activeTeamspaceId ? teamspaces.find(ts => ts.id === activeTeamspaceId)?.name : 'Private'} Pages</span>
           <div class="header-actions">
-            <button onclick={() => onCreatePage(null, 'document', selectedTeamspace)} title="Add New Page">
+            <button onclick={() => onCreatePage(null, 'document', activeTeamspaceId)} title="Add New Page">
               <Icon name="plus" size={13} />
             </button>
           </div>
         </header>
         <div class="page-tree">
-          {#each activePages.filter(p => p.parentId === null && (selectedTeamspace ? p.teamspaceId === selectedTeamspace : !p.teamspaceId)) as page (page.id)}
+          {#each activePages.filter(p => p.parentId === null && (activeTeamspaceId ? p.teamspaceId === activeTeamspaceId : !p.teamspaceId)) as page (page.id)}
             <div class="sidebar-tree-node">
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
-                class="sidebar-page {page.id === currentPageId ? 'active' : ''} {dragOverPageId === page.id ? `drag-over drag-${dragPlacement}` : ''}"
+                class="sidebar-page {page.id === currentPageId ? 'active' : ''} {dragOverPageId === page.id ? `drag-over drag-${dragPlacement}` : ''} {menuFor === page.id ? 'menu-open' : ''}"
                 data-sidebar-page-id={page.id}
                 title={page.title || 'Untitled'}
                 onpointerdown={(event) => startPointerPageDrag(page.id, event)}
                 onclick={(event) => selectPointerPage(page.id, event)}
+                oncontextmenu={(event) => { event.preventDefault(); event.stopPropagation(); menuFor = page.id; moveMenuFor = null; }}
               >
                 <button
                   class="page-disclosure"
@@ -407,6 +468,9 @@
                   <!-- svelte-ignore a11y_no_static_element_interactions -->
                   <div
                     class="mac-dropdown-menu sidebar-popover-menu"
+                    role="menu"
+                    tabindex="-1"
+                    onpointerdown={(e) => e.stopPropagation()}
                     onclick={(e) => e.stopPropagation()}
                     use:clickOutside={() => (menuFor = null)}
                   >
@@ -423,6 +487,22 @@
                       <span>Add Database</span>
                     </button>
                     <div class="dropdown-divider"></div>
+                    <button class="dropdown-item" aria-expanded={moveMenuFor === page.id} onclick={(e) => { e.stopPropagation(); moveMenuFor = moveMenuFor === page.id ? null : page.id; }}>
+                      <Icon name="folder" size={13} /><span>Move to</span><Icon name={moveMenuFor === page.id ? 'chevron-down' : 'chevron-right'} size={11} />
+                    </button>
+                    {#if moveMenuFor === page.id}
+                      <div class="move-destination-list">
+                        <button class="dropdown-item" disabled={!page.teamspaceId} onclick={(e) => { e.stopPropagation(); onMovePageToTeamspace(page.id, null); menuFor = null; moveMenuFor = null; }}>
+                          <Icon name="user" size={13} /><span>Private Pages</span>{#if !page.teamspaceId}<Icon name="check" size={11} />{/if}
+                        </button>
+                        {#each teamspaces as space (space.id)}
+                          <button class="dropdown-item" disabled={space.id === page.teamspaceId} onclick={(e) => { e.stopPropagation(); onMovePageToTeamspace(page.id, space.id); menuFor = null; moveMenuFor = null; }}>
+                            <span class="dropdown-emoji">{space.icon}</span><span>{space.name}</span>{#if space.id === page.teamspaceId}<Icon name="check" size={11} />{/if}
+                          </button>
+                        {/each}
+                      </div>
+                    {/if}
+                    <div class="dropdown-divider"></div>
                     <button class="dropdown-item danger" onclick={(e) => { e.stopPropagation(); onDeletePage(page.id); menuFor = null; }}>
                       <Icon name="trash" size={13} />
                       <span>Move to Trash</span>
@@ -437,12 +517,13 @@
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
                   <!-- svelte-ignore a11y_no_static_element_interactions -->
                   <div
-                    class="sidebar-page child {child.id === currentPageId ? 'active' : ''} {dragOverPageId === child.id ? `drag-over drag-${dragPlacement}` : ''}"
+                    class="sidebar-page child {child.id === currentPageId ? 'active' : ''} {dragOverPageId === child.id ? `drag-over drag-${dragPlacement}` : ''} {menuFor === child.id ? 'menu-open' : ''}"
                     data-sidebar-page-id={child.id}
                     title={child.title || 'Untitled'}
                     onpointerdown={(event) => startPointerPageDrag(child.id, event)}
                     style="padding-left: 24px;"
                     onclick={(event) => selectPointerPage(child.id, event)}
+                    oncontextmenu={(event) => { event.preventDefault(); event.stopPropagation(); menuFor = child.id; moveMenuFor = null; }}
                   >
                     <span class="page-emoji">{child.icon || (child.pageType === 'database' ? '📊' : '📄')}</span>
                     <span class="page-title">{child.title || 'Untitled'}</span>
@@ -473,6 +554,9 @@
                     {#if menuFor === child.id}
                       <div
                         class="mac-dropdown-menu sidebar-popover-menu"
+                        role="menu"
+                        tabindex="-1"
+                        onpointerdown={(e) => e.stopPropagation()}
                         onclick={(e) => e.stopPropagation()}
                         use:clickOutside={() => (menuFor = null)}
                       >
@@ -480,6 +564,21 @@
                           <Icon name="copy" size={13} />
                           <span>Duplicate</span>
                         </button>
+                        <button class="dropdown-item" aria-expanded={moveMenuFor === child.id} onclick={(e) => { e.stopPropagation(); moveMenuFor = moveMenuFor === child.id ? null : child.id; }}>
+                          <Icon name="folder" size={13} /><span>Move to</span><Icon name={moveMenuFor === child.id ? 'chevron-down' : 'chevron-right'} size={11} />
+                        </button>
+                        {#if moveMenuFor === child.id}
+                          <div class="move-destination-list">
+                            <button class="dropdown-item" disabled={!child.teamspaceId} onclick={(e) => { e.stopPropagation(); onMovePageToTeamspace(child.id, null); menuFor = null; moveMenuFor = null; }}>
+                              <Icon name="user" size={13} /><span>Private Pages</span>{#if !child.teamspaceId}<Icon name="check" size={11} />{/if}
+                            </button>
+                            {#each teamspaces as space (space.id)}
+                              <button class="dropdown-item" disabled={space.id === child.teamspaceId} onclick={(e) => { e.stopPropagation(); onMovePageToTeamspace(child.id, space.id); menuFor = null; moveMenuFor = null; }}>
+                                <span class="dropdown-emoji">{space.icon}</span><span>{space.name}</span>{#if space.id === child.teamspaceId}<Icon name="check" size={11} />{/if}
+                              </button>
+                            {/each}
+                          </div>
+                        {/if}
                         <div class="dropdown-divider"></div>
                         <button class="dropdown-item danger" onclick={(e) => { e.stopPropagation(); onDeletePage(child.id); menuFor = null; }}>
                           <Icon name="trash" size={13} />
@@ -502,7 +601,7 @@
               e.preventDefault();
               e.stopPropagation();
               const sourceId = draggedPageId || e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('application/x-muse-sidebar-page');
-              const rootPages = activePages.filter(p => p.parentId === null && (selectedTeamspace ? p.teamspaceId === selectedTeamspace : !p.teamspaceId));
+              const rootPages = activePages.filter(p => p.parentId === null && (activeTeamspaceId ? p.teamspaceId === activeTeamspaceId : !p.teamspaceId));
               if (sourceId && rootPages.length > 0) {
                 const lastPage = rootPages[rootPages.length - 1];
                 if (lastPage && lastPage.id !== sourceId) {
@@ -550,11 +649,11 @@
 
     <!-- Sidebar Footer -->
     <div class="mac-sidebar-footer">
-      <button class="sync-status-row" onclick={onManualSync} title="Click to Sync">
+      <button class="sync-status-row {syncState === 'error' ? 'sync-status-error' : ''}" onclick={onManualSync} title="Click to Sync">
         <Icon name={user ? 'cloud' : 'hard-drive'} size={14} />
         <div class="sync-text">
           <strong>{user ? 'Google Drive' : 'Local SQLite'}</strong>
-          <small>{syncState === 'syncing' ? 'Syncing…' : syncState === 'synced' ? 'Up to date' : 'Offline ready'}</small>
+          <small>{syncState === 'syncing' ? 'Syncing…' : syncState === 'synced' ? 'Up to date' : syncState === 'error' ? 'Cannot connect to Google Drive' : 'Offline ready'}</small>
         </div>
       </button>
 
@@ -565,3 +664,19 @@
     </div>
   </aside>
 {/if}
+
+<TeamspaceDialog
+  isOpen={isCreateTeamspaceOpen || Boolean(teamspacePendingEdit)}
+  teamspace={teamspacePendingEdit}
+  onSave={saveTeamspace}
+  onCancel={closeTeamspaceDialog}
+/>
+<ConfirmationDialog
+  isOpen={Boolean(teamspacePendingDelete)}
+  title="Delete teamspace?"
+  message="Pages in this teamspace will be moved to Private. The pages themselves will not be deleted."
+  confirmLabel="Delete teamspace"
+  cancelLabel="Keep teamspace"
+  onConfirm={deleteTeamspace}
+  onCancel={() => (teamspacePendingDelete = null)}
+/>

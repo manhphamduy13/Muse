@@ -22,6 +22,8 @@
   }>();
 </script>
 
+<svelte:window onkeydown={(event) => { if (isOpen && event.key === 'Escape') onCancel(); }} />
+
 {#if isOpen}
   <div class="confirm-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4" onclick={onCancel} role="presentation">
     <!-- svelte-ignore a11y_click_events_have_key_events -->

@@ -25,6 +25,7 @@ export function streamAIResponse(options: StreamAIOptions): () => void {
   (async () => {
     try {
       if (options.customApiKey?.trim()) {
+        const { GoogleGenAI } = await import('@google/genai');
         const ai = new GoogleGenAI({ apiKey: options.customApiKey.trim() });
         const instruction = [
           'You are Muse, a thoughtful workspace assistant. Answer in polished Markdown: lead with the direct answer, use short paragraphs, descriptive headings, bullets for grouped ideas, and fenced code blocks when useful. Avoid unnecessary headings and never emit HTML.',
@@ -107,4 +108,3 @@ export function streamAIResponse(options: StreamAIOptions): () => void {
     controller.abort();
   };
 }
-import { GoogleGenAI } from '@google/genai';

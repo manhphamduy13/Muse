@@ -4,7 +4,7 @@
  * with seamless fallback when running in browser.
  */
 
-import { Page, DatabaseRecord } from '../types';
+import type { Page } from '../types';
 
 export const isTauri = (): boolean => {
   return typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
@@ -37,7 +37,11 @@ export async function tauriControlWindow(action: 'minimize' | 'maximize' | 'clos
 export async function tauriGetPages(): Promise<Page[] | null> {
   const result = await tauriInvoke<any[]>('get_pages');
   if (result && Array.isArray(result)) {
-    return result.map(p => ({
+    return result.map(p => {
+      let metadata: Partial<Page> = {};
+      try { metadata = p.metadata_json ? JSON.parse(p.metadata_json) : {}; } catch { metadata = {}; }
+      return ({
+      ...metadata,
       id: p.id,
       title: p.title,
       icon: p.icon,
@@ -50,7 +54,12 @@ export async function tauriGetPages(): Promise<Page[] | null> {
       isVerified: p.is_verified,
       isLocked: p.is_locked,
       pageType: p.page_type,
-    }));
+      databaseConfig: (() => {
+        if (!p.database_config) return undefined;
+        try { return JSON.parse(p.database_config); } catch { return undefined; }
+      })(),
+    });
+    });
   }
   return null;
 }
@@ -68,6 +77,8 @@ export async function tauriSavePage(page: Page): Promise<boolean> {
       is_locked: Boolean(page.isLocked),
       page_type: page.pageType || 'document',
       content: page.content || '',
+      database_config: page.databaseConfig ? JSON.stringify(page.databaseConfig) : null,
+      metadata_json: JSON.stringify(page),
       created_at: page.createdAt,
       updated_at: page.updatedAt,
     },
@@ -78,4 +89,18 @@ export async function tauriSavePage(page: Page): Promise<boolean> {
 export async function tauriDeletePage(id: string): Promise<boolean> {
   const res = await tauriInvoke('delete_page', { id });
   return res !== null;
+}
+
+export type LaunchWorkspace = {
+  path: string;
+  name: string;
+  content: string;
+};
+
+export async function tauriGetLaunchWorkspace(): Promise<LaunchWorkspace | null> {
+  return await tauriInvoke<LaunchWorkspace>('get_launch_workspace');
+}
+
+export async function tauriSaveWorkspaceFile(path: string, content: string): Promise<boolean> {
+  return (await tauriInvoke<boolean>('save_workspace_file', { path, content })) === true;
 }

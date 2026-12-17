@@ -1,0 +1,17 @@
+{
+  "id": "db-1791474521660",
+  "title": "New Database",
+  "icon": "📊",
+  "coverImage": "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1600&q=85",
+  "parentId": null,
+  "pageType": "database",
+  "createdAt": 1791474521660,
+  "updatedAt": 1791740072174,
+  "isTrash": true,
+  "isFavorite": false,
+  "isVerified": false,
+  "isLocked": false,
+  "createdAtISO": "2026-10-08T15:48:41.660000+00:00",
+  "updatedAtISO": "2026-10-11T17:34:32.174000+00:00",
+  "teamspaceName": "General"
+}

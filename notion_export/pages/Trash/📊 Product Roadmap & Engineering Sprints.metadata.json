@@ -1,0 +1,18 @@
+{
+  "id": "muse-db-roadmap",
+  "title": "Product Roadmap & Engineering Sprints",
+  "icon": "📊",
+  "coverImage": "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1600&q=85",
+  "parentId": null,
+  "isFavorite": true,
+  "pageType": "database",
+  "teamspaceId": "ts-engineering",
+  "createdAt": 1791402425528,
+  "updatedAt": 1791739242030,
+  "isTrash": true,
+  "isVerified": false,
+  "isLocked": false,
+  "createdAtISO": "2026-10-07T19:47:05.528000+00:00",
+  "updatedAtISO": "2026-10-11T17:20:42.030000+00:00",
+  "teamspaceName": "General"
+}

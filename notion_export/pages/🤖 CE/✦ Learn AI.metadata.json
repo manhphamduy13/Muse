@@ -1,0 +1,17 @@
+{
+  "id": "page-1791988323213",
+  "title": "Learn AI",
+  "icon": "✦",
+  "coverImage": "/cover.png?v=320",
+  "parentId": null,
+  "createdAt": 1791988323213,
+  "updatedAt": 1791993134168,
+  "isFavorite": false,
+  "isVerified": false,
+  "isLocked": false,
+  "pageType": "document",
+  "teamspaceId": "ts-07cbb737-a9c8-4a13-90a9-9c7c8a08cc31",
+  "createdAtISO": "2026-10-14T14:32:03.213000+00:00",
+  "updatedAtISO": "2026-10-14T15:52:14.168000+00:00",
+  "teamspaceName": "CE"
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi" data-muse-page-id="ai-note-1792073578480">
+<head>
+<meta charset="utf-8">
+<title>Muse AI - ML</title>
+<style>
+body { max-width: 900px; margin: 32px auto; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #252525; }
+.cover { display: block; width: 100%; max-height: 340px; object-fit: cover; border-radius: 12px; margin-bottom: 24px; }
+img:not(.cover) { max-width: 100%; height: auto; }
+blockquote { border-left: 3px solid #aaa; margin-left: 0; padding-left: 16px; color: #555; }
+code { background: #f3f3f3; border-radius: 4px; padding: 0.1em 0.3em; }
+.equation { text-align: center; }
+</style>
+</head>
+<body>
+
+<p>This page outlines core machine learning principles focusing on <strong>Decision Trees (ID3, C4.5)</strong>, their practical implementations and extensions, and the fundamentals of <strong>Bayesian Learning</strong>.</p><h3>Decision Tree Algorithms &amp; Metrics</h3><ul><li><strong>Purity &amp; Entropy:</strong> Pure nodes contain samples from a single class ($E=0$), while impure nodes contain mixed classes. Entropy mathematically quantifies this impurity.</li><li><strong>ID3 &amp; Information Gain Bias:</strong> ID3 selects attributes maximizing Information Gain. However, it is biased toward attributes with many distinct values, causing over-fragmentation and overfitting.</li><li><strong>C4.5 &amp; Gain Ratio:</strong> C4.5 corrects ID3's bias by normalizing Information Gain with <strong>Intrinsic Information</strong> (Split Info), penalizing attributes that split data into too many small partitions.</li><li><strong>Gini Index:</strong> An alternative impurity metric ($1 - \sum p_i^2$) often used to evaluate split quality by seeking to minimize post-split weighted Gini.</li></ul><h3>Practical Tree Operations</h3><ul><li><strong>Continuous/Numeric Attributes:</strong> Evaluated using dynamic binary splits ($&lt; v$ and $&gt; v$), selecting the threshold with the highest gain.</li><li><strong>Missing Values:</strong> Handled by assigning fractional sample weights to each branch proportional to the known distribution across those branches.</li><li><strong>Reduced Error Pruning:</strong> Uses a hold-out test set to test whether collapsing a subtree into a leaf increases validation error; if error does not increase, the branch is pruned.</li><li><strong>Trees vs. Rule Sets:</strong> Any decision tree maps to mutually exclusive rules. Rule sets can express some logic more concisely, but decision trees are superior when certain dominant features recur globally across the data.</li><li><strong>Regression Trees:</strong> Predict continuous targets by outputting the mean value at leaf nodes and using variance reduction (such as MSE) instead of purity metrics for split criteria.</li></ul><h3>Bayesian Learning</h3><ul><li><strong>Key Strengths:</strong></li><li><strong>Incremental updates:</strong> Probabilities update sequentially as new evidence arrives.</li><li><strong>Prior knowledge integration:</strong> Blends background domain knowledge with observed data.</li><li><strong>Hypothesis weighting:</strong> Evaluates multiple hypotheses simultaneously via weighted probabilities rather than committing to a single rigid outcome.</li><li><strong>Bayes' Theorem Components:</strong></li><li><strong>Posterior $P(h|D)$:</strong> Probability of hypothesis $h$ given observed data $D$ (maximized in MAP).</li><li><strong>Likelihood $P(D|h)$:</strong> Probability of observing data $D$ if hypothesis $h$ is true.</li><li><strong>Prior $P(h)$:</strong> Initial belief in hypothesis $h$ before seeing the current data.</li><li><strong>Evidence $P(D)$:</strong> Total probability of observing data $D$, acting as a normalizing constant.</li></ul>
+
+</body>
+</html>

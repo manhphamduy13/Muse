@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import type {
     Page,
     DriveSyncState,
@@ -31,7 +31,7 @@
   } from './lib/storage';
   import { googleSignIn, logout } from './lib/auth';
   import { downloadFromDrive, findDriveWorkspaceFile, shareDriveWorkspace, uploadToDrive } from './lib/driveSync';
-  import { tauriSavePage, tauriDeletePage } from './lib/tauriBridge';
+  import { tauriControlWindow, tauriGetLaunchWorkspace, tauriGetPages, tauriSavePage, tauriDeletePage, tauriSaveWorkspaceFile } from './lib/tauriBridge';
   import { renderMarkdown } from './lib/markdown';
   import { checkForUpdates, openUpdatePage } from './lib/updater';
   import { createWorkspaceDocument, parseWorkspaceDocument } from './lib/workspaceFile';
@@ -44,6 +44,8 @@
   import AIWorkspacePanel from './components/AIWorkspacePanel.svelte';
   import MacOverlayScrollbar from './components/MacOverlayScrollbar.svelte';
   import SearchModal from './components/SearchModal.svelte';
+  import FindReplaceBar from './components/FindReplaceBar.svelte';
+  import AppContextMenu from './components/AppContextMenu.svelte';
   import SettingsModal from './components/SettingsModal.svelte';
   import DesktopArchitectureModal from './components/DesktopArchitectureModal.svelte';
   import ConfirmationDialog from './components/ConfirmationDialog.svelte';
@@ -71,6 +73,7 @@
   let currentPageId = $state<string>(INITIAL_PAGE_ID);
   let openTabIds = $state<string[]>(INITIAL_PAGE_ID ? [INITIAL_PAGE_ID] : []);
   let settings = $state<AppSettings>(loadSettings());
+  let resolvedDarkTheme = $state(false);
   let user = $state<UserProfile | null>(null);
   let localAccount = $state<{ id: string; name: string; email?: string; avatar?: string } | null>(
     JSON.parse(localStorage.getItem('muse_local_profile_v1') || 'null')
@@ -86,9 +89,13 @@
   let workspaceClosed = $state(false);
   let workspaceMenuInput = $state<HTMLInputElement | null>(null);
   let documentMenuInput = $state<HTMLInputElement | null>(null);
+  let workspaceFileHandle: any = null;
+  let workspaceFileName = $state<string | null>(null);
+  let workspaceNativePath: string | null = null;
 
   // Stores
   let teamspaces = $state<Teamspace[]>(loadTeamspaces());
+  let activeTeamspaceId = $state<string | null>(null);
   let agents = $state<NotionAgent[]>(loadAgents());
   let meetings = $state<MeetingNote[]>(loadMeetings());
   let auditLogs = $state<AuditLogEntry[]>(loadAuditLogs());
@@ -99,6 +106,7 @@
 
   // Modals & Drawers
   let isSearchOpen = $state(false);
+  let isFindReplaceOpen = $state(false);
   let isSettingsOpen = $state(false);
   let settingsInitialTab = $state<'appearance' | 'advanced' | 'drive' | 'ai' | 'data' | 'opensource'>('appearance');
   let isArchGuideOpen = $state(false);
@@ -134,11 +142,54 @@
 
   let syncTimer: any = null;
   let localSaveTimer: any = null;
+  let localSaveIdle: number | null = null;
+  let nativeSaveTimer: any = null;
+  let windowCloseInProgress = false;
+  let allowWindowClose = false;
+  const pendingNativePages = new Map<string, Page>();
+
+  function flushActiveEditor() {
+    window.dispatchEvent(new CustomEvent('muse:flush-editor'));
+  }
+
+  function flushPendingNativeSaves() {
+    if (nativeSaveTimer) clearTimeout(nativeSaveTimer);
+    nativeSaveTimer = null;
+    const pending = [...pendingNativePages.values()];
+    pendingNativePages.clear();
+    return Promise.all(pending.map((page) => tauriSavePage(page)));
+  }
+
+  function scheduleNativePageSave(page: Page) {
+    pendingNativePages.set(page.id, page);
+    if (nativeSaveTimer) clearTimeout(nativeSaveTimer);
+    nativeSaveTimer = setTimeout(() => void flushPendingNativeSaves(), 800);
+  }
 
   function notify(message: string, type: 'info' | 'success' | 'error' = 'info') {
     if (toastTimer) clearTimeout(toastTimer);
     toast = { message, type };
     toastTimer = setTimeout(() => (toast = null), 4200);
+  }
+
+  async function openCalendar() {
+    // Close competing overlays first and remount the calendar so every entry
+    // point behaves identically, including repeated opens in WebView2.
+    isSearchOpen = false;
+    isSettingsOpen = false;
+    isArchGuideOpen = false;
+    isTemplateGalleryOpen = false;
+    isDatabaseTemplateGalleryOpen = false;
+    isAIWorkspaceOpen = false;
+    isMeetingNotesOpen = false;
+    isAgentsOpen = false;
+    isCommentsOpen = false;
+    isAuditLogOpen = false;
+    isAutomationModalOpen = false;
+    isFormModalOpen = false;
+    isCalendarOpen = false;
+    await tick();
+    isCalendarOpen = true;
   }
 
   function addAuditLog(entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) {
@@ -178,16 +229,22 @@
     const key = e.key.toLowerCase();
     if (isCmdOrCtrl && key === 'n') {
       e.preventDefault();
-      handleCreatePage();
+      handleCreatePage(null, 'document', activeTeamspaceId);
     } else if (isCmdOrCtrl && key === 'o') {
       e.preventDefault();
       documentMenuInput?.click();
+    } else if (isCmdOrCtrl && e.shiftKey && key === 's') {
+      e.preventDefault();
+      void handleSaveFileAs();
     } else if (isCmdOrCtrl && key === 's') {
       e.preventDefault();
-      handleSaveWorkspace();
+      void handleSaveWorkspace();
     } else if (isCmdOrCtrl && key === 'k') {
       e.preventDefault();
       isSearchOpen = true;
+    } else if (isCmdOrCtrl && (key === 'f' || key === 'h')) {
+      e.preventDefault();
+      isFindReplaceOpen = true;
     } else if (isCmdOrCtrl && key === 'j') {
       e.preventDefault();
       isAIWorkspaceOpen = !isAIWorkspaceOpen;
@@ -208,13 +265,20 @@
     }
   }
 
-  // Auto-save to Local SQLite & localStorage
+  // The edited page is persisted to SQLite by handleUpdatePage. Keep the
+  // workspace snapshot in localStorage without rewriting every SQLite row.
   $effect(() => {
     pages;
     if (localSaveTimer) clearTimeout(localSaveTimer);
+    if (localSaveIdle !== null && 'cancelIdleCallback' in window) (window as any).cancelIdleCallback(localSaveIdle);
     localSaveTimer = setTimeout(() => {
-      saveLocalPages(pages, 'local');
-    }, 180);
+      const persist = () => {
+        localSaveIdle = null;
+        saveLocalPages(pages, 'local', false);
+      };
+      if ('requestIdleCallback' in window) localSaveIdle = (window as any).requestIdleCallback(persist, { timeout: 1400 });
+      else persist();
+    }, 300);
   });
 
   $effect(() => {
@@ -225,7 +289,17 @@
   $effect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches);
+    const customEditorColor = settings.editorBackground.trim();
+    let editorSurfaceIsDark = dark;
+    const hexMatch = customEditorColor.match(/^#([\da-f]{6})$/i);
+    if (hexMatch) {
+      const channels = [0, 2, 4].map((offset) => parseInt(hexMatch[1].slice(offset, offset + 2), 16) / 255);
+      const [red, green, blue] = channels.map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+      editorSurfaceIsDark = (0.2126 * red + 0.7152 * green + 0.0722 * blue) < 0.42;
+    }
+    resolvedDarkTheme = dark;
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.dataset.editorSurface = editorSurfaceIsDark ? 'dark' : 'light';
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
     document.documentElement.style.setProperty('--accent', settings.accentColor);
     document.documentElement.style.setProperty('--glass-opacity', String(settings.glassOpacity));
@@ -264,6 +338,87 @@
       localAccount = JSON.parse(localStorage.getItem('muse_local_profile_v1') || 'null');
     };
     window.addEventListener('muse:local-profile-updated', onLocalProfileUpdated);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        flushActiveEditor();
+        saveLocalPages(pages, 'local', false);
+        void flushPendingNativeSaves();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    let unlistenCloseRequested: (() => void) | null = null;
+    void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
+      if (!('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) return;
+      unlistenCloseRequested = await getCurrentWindow().onCloseRequested(async (event) => {
+        if (allowWindowClose) return;
+        event.preventDefault();
+        await handleRequestWindowClose();
+      });
+    }).catch((error) => console.warn('Unable to install the safe-close handler:', error));
+    // Resolve the launch file before hydrating SQLite. Running both requests in
+    // parallel allowed a large .muse import and native hydration to race, which
+    // could leave the canvas showing an unrelated or unavailable page.
+    void (async () => {
+      try {
+        const launchWorkspace = await tauriGetLaunchWorkspace();
+        if (launchWorkspace) {
+          const imported = parseWorkspaceDocument(JSON.parse(launchWorkspace.content));
+          handleImportLocalWorkspace(imported);
+          workspaceNativePath = launchWorkspace.path;
+          workspaceFileName = launchWorkspace.name;
+          workspaceFileHandle = null;
+          notify(`Opened ${launchWorkspace.name}.`, 'success');
+          return;
+        }
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Unable to open the workspace file.', 'error');
+      }
+
+      // Hydrate native workspaces from SQLite. Older rows did not contain
+      // databaseConfig, so retain the local copy once and immediately migrate it
+      // into SQLite rather than making calendar events disappear.
+      try {
+        const nativePages = await tauriGetPages();
+        if (!nativePages?.length) {
+          pages.forEach((page) => void tauriSavePage(page));
+          return;
+        }
+        const localById = new Map(pages.map((page) => [page.id, page]));
+        const nativeById = new Map(nativePages.map((page) => [page.id, page]));
+        const merged = nativePages.map((nativePage) => {
+          const localPage = localById.get(nativePage.id);
+          const localIsNewer = localPage && Number(localPage.updatedAt || 0) > Number(nativePage.updatedAt || 0);
+          if (localIsNewer) {
+            return {
+              ...nativePage,
+              ...localPage,
+              databaseConfig: localPage.databaseConfig ?? nativePage.databaseConfig,
+            } as Page;
+          }
+          return {
+            ...localPage,
+            ...nativePage,
+            databaseConfig: nativePage.databaseConfig ?? localPage?.databaseConfig,
+          } as Page;
+        });
+        for (const localPage of pages) {
+          if (!nativeById.has(localPage.id)) merged.push(localPage);
+        }
+        pages = restoreWelcomePage(migratePageAssets(merged));
+        const selected = selectWorkspaceLandingPage(pages);
+        if (selected) {
+          currentPageId = selected.id;
+          activeTeamspaceId = selected.teamspaceId || null;
+          openTabIds = [selected.id];
+          navHistory = [selected.id];
+          navIndex = 0;
+        }
+        saveLocalPages(pages, 'local', false);
+        pages.forEach((page) => void tauriSavePage(page));
+      } catch (error) {
+        notify(error instanceof Error ? error.message : 'Unable to load the local workspace database.', 'error');
+      }
+    })();
     if (settings.autoCheckUpdates && settings.updateRepository) {
       void checkForUpdates(settings.updateRepository)
         .then((info) => { updateInfo = info; })
@@ -273,12 +428,19 @@
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('muse:local-profile-updated', onLocalProfileUpdated);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      unlistenCloseRequested?.();
     };
   });
 
   onDestroy(() => {
     if (syncTimer) clearTimeout(syncTimer);
     if (localSaveTimer) clearTimeout(localSaveTimer);
+    if (localSaveIdle !== null && 'cancelIdleCallback' in window) (window as any).cancelIdleCallback(localSaveIdle);
+    if (nativeSaveTimer) clearTimeout(nativeSaveTimer);
+    flushActiveEditor();
+    saveLocalPages(pages, 'local', false);
+    void flushPendingNativeSaves();
     if (toastTimer) clearTimeout(toastTimer);
   });
 
@@ -298,14 +460,14 @@
         console.error('Drive auto-sync failed:', err);
         syncState = 'error';
       }
-    }, Math.max(1, settings.syncIntervalSeconds) * 1000);
+    }, Math.max(5, settings.syncIntervalSeconds) * 1000);
   }
 
   function handleUpdatePage(updatedFields: Partial<Page>) {
     pages = pages.map((p) => {
       if (p.id === (updatedFields.id || currentPageId)) {
         const updated = { ...p, ...updatedFields };
-        void tauriSavePage(updated);
+        scheduleNativePageSave(updated);
         return updated;
       }
       return p;
@@ -545,7 +707,7 @@
       if (cur.pageType === 'database' && cur.databaseConfig) {
         const db = cur.databaseConfig;
         let md = `# ${cur.icon || '📊'} ${cur.title}\n\n`;
-        md += `*Exported from Muse Notion Database on ${new Date().toLocaleDateString()}*\n\n`;
+        md += `*Exported from Muse on ${new Date().toLocaleDateString()}*\n\n`;
         md += `| Task | Status | Priority | Assignee | Timeline | Progress |\n`;
         md += `| :--- | :--- | :--- | :--- | :--- | :--- |\n`;
         db.records.forEach((rec) => {
@@ -691,13 +853,60 @@
     notify(teamspaceId ? 'Page moved to teamspace.' : 'Page moved to private pages.', 'success');
   }
 
-  function handleCalendarRecordDate(pageId: string, recordId: string, date: string) {
+  function handleCreateTeamspace(name: string, icon: string) {
+    const teamspace: Teamspace = {
+      id: `ts-${crypto.randomUUID()}`,
+      name,
+      icon: icon || '🏢',
+      description: `${name} teamspace`,
+      access: 'open',
+      memberCount: 1,
+    };
+    teamspaces = [...teamspaces, teamspace];
+    activeTeamspaceId = teamspace.id;
+    saveTeamspaces(teamspaces);
+    triggerDebouncedDriveSync(pages);
+    notify(`Teamspace “${name}” created.`, 'success');
+  }
+
+  function handleUpdateTeamspace(teamspaceId: string, name: string, icon: string) {
+    const current = teamspaces.find((item) => item.id === teamspaceId);
+    if (!current) return;
+    const cleanName = name.trim() || current.name;
+    teamspaces = teamspaces.map((item) => item.id === teamspaceId
+      ? { ...item, name: cleanName, icon: icon || item.icon || '🏢' }
+      : item
+    );
+    saveTeamspaces(teamspaces);
+    triggerDebouncedDriveSync(pages);
+    notify(`Teamspace “${cleanName}” updated.`, 'success');
+  }
+
+  function handleDeleteTeamspace(teamspaceId: string) {
+    const teamspace = teamspaces.find((item) => item.id === teamspaceId);
+    if (!teamspace) return;
+    const changed: Page[] = [];
+    pages = pages.map((page) => {
+      if (page.teamspaceId !== teamspaceId) return page;
+      const updated = { ...page, teamspaceId: null, updatedAt: Date.now() };
+      changed.push(updated);
+      return updated;
+    });
+    changed.forEach((page) => void tauriSavePage(page));
+    teamspaces = teamspaces.filter((item) => item.id !== teamspaceId);
+    if (activeTeamspaceId === teamspaceId) activeTeamspaceId = null;
+    saveTeamspaces(teamspaces);
+    triggerDebouncedDriveSync(pages);
+    notify(`Teamspace “${teamspace.name}” deleted. Its pages are now private.`, 'info');
+  }
+
+  function handleCalendarRecordDate(pageId: string, recordId: string, propertyId: string, date: string) {
     const databasePage = pages.find((page) => page.id === pageId);
     const config = databasePage?.databaseConfig;
     if (!databasePage || !config) return;
     const records = config.records.map((record) => {
       if (record.id !== recordId) return record;
-      const previous = String(record.values['prop-date'] || '');
+      const previous = String(record.values[propertyId] || '');
       const dates = [...previous.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((match) => match[0]);
       let replacementIndex = 0;
       let shiftedEnd = '';
@@ -709,10 +918,39 @@
       const nextDate = dates.length
         ? previous.replace(/\d{4}-\d{2}-\d{2}/g, () => replacementIndex++ === 0 ? date : shiftedEnd || date)
         : date;
-      return { ...record, values: { ...record.values, 'prop-date': nextDate }, updatedAt: Date.now() };
+      return { ...record, values: { ...record.values, [propertyId]: nextDate }, updatedAt: Date.now() };
     });
     handleUpdatePage({ id: pageId, databaseConfig: { ...config, records }, updatedAt: Date.now() });
     notify('Calendar date updated in the database.', 'success');
+  }
+
+  function handleCreateCalendarRecord(pageId: string, values: Record<string, unknown>) {
+    const databasePage = pages.find((page) => page.id === pageId);
+    const config = databasePage?.databaseConfig;
+    if (!databasePage || !config) return;
+    const now = Date.now();
+    const record = { id: `rec-${now}-${crypto.randomUUID().slice(0, 8)}`, values, createdAt: now, updatedAt: now };
+    handleUpdatePage({ id: pageId, databaseConfig: { ...config, records: [record, ...config.records] }, updatedAt: now });
+    notify('Calendar event created and saved to SQLite.', 'success');
+  }
+
+  function handleUpdateCalendarRecord(pageId: string, recordId: string, values: Record<string, unknown>) {
+    const databasePage = pages.find((page) => page.id === pageId);
+    const config = databasePage?.databaseConfig;
+    if (!databasePage || !config) return;
+    const records = config.records.map((record) => record.id === recordId
+      ? { ...record, values: { ...values }, updatedAt: Date.now() }
+      : record);
+    handleUpdatePage({ id: pageId, databaseConfig: { ...config, records }, updatedAt: Date.now() });
+    notify('Calendar event updated in SQLite.', 'success');
+  }
+
+  function handleDeleteCalendarRecord(pageId: string, recordId: string) {
+    const databasePage = pages.find((page) => page.id === pageId);
+    const config = databasePage?.databaseConfig;
+    if (!databasePage || !config) return;
+    handleUpdatePage({ id: pageId, databaseConfig: { ...config, records: config.records.filter((record) => record.id !== recordId) }, updatedAt: Date.now() });
+    notify('Calendar event deleted from the database.', 'info');
   }
 
   function editorCommand(command: 'undo' | 'redo') {
@@ -783,16 +1021,36 @@
     };
   }
 
+  function selectWorkspaceLandingPage(workspacePages: Page[]) {
+    const available = workspacePages.filter((page) => !page.isTrash);
+    const welcome = available.find((page) => page.id === 'muse-welcome');
+    if (welcome) return welcome;
+    const previousId = localStorage.getItem(LAST_PAGE_KEY);
+    const previous = available.find((page) => page.id === previousId);
+    if (previous && (previous.content?.length || 0) <= 250_000) return previous;
+    return available.find((page) => page.parentId === null && (page.content?.length || 0) <= 250_000)
+      || available.find((page) => (page.content?.length || 0) <= 250_000)
+      || available[0];
+  }
+
+  function restoreWelcomePage(workspacePages: Page[]) {
+    return workspacePages.map((page) => page.id === 'muse-welcome' && page.isTrash
+      ? { ...page, isTrash: false, deletedAt: undefined }
+      : page);
+  }
+
   function handleImportLocalWorkspace(imported: Pick<WorkspaceDocument, 'pages' | 'teamspaces'>) {
     const valid = imported.pages.filter((page) => page && typeof page.id === 'string' && typeof page.title === 'string');
     if (!valid.length) { notify('The selected file has no valid pages.', 'error'); return; }
-    pages = migratePageAssets(valid);
+    pages = restoreWelcomePage(migratePageAssets(valid));
     workspaceClosed = false;
     if (imported.teamspaces.length) {
       teamspaces = imported.teamspaces;
       saveTeamspaces(teamspaces);
     }
-    currentPageId = pages.find((page) => !page.isTrash)?.id || pages[0].id;
+    const selected = selectWorkspaceLandingPage(pages) || pages[0];
+    currentPageId = selected.id;
+    activeTeamspaceId = selected.teamspaceId || null;
     openTabIds = [currentPageId];
     navHistory = [currentPageId];
     navIndex = 0;
@@ -800,15 +1058,152 @@
     notify(`Imported ${pages.length} pages into the local workspace.`, 'success');
   }
 
-  function handleSaveWorkspace() {
-    const document = createWorkspaceDocument(pages, teamspaces);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(document, null, 2)], { type: 'application/json' }));
+  async function saveAsFile(content: string, suggestedName: string, mimeType: string, extension: string, description: string) {
+    const picker = (window as any).showSaveFilePicker as undefined | ((options: any) => Promise<any>);
+    if (picker) {
+      try {
+        const handle = await picker({
+          suggestedName,
+          types: [{ description, accept: { [mimeType]: [extension] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(content);
+        await writable.close();
+        return true;
+      } catch (error: any) {
+        if (error?.name === 'AbortError') return false;
+        console.warn('Native save picker unavailable, using download fallback.', error);
+      }
+    }
+    const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
     const anchor = window.document.createElement('a');
     anchor.href = url;
-    anchor.download = `muse-workspace-${new Date().toISOString().slice(0, 10)}.muse`;
+    anchor.download = suggestedName;
     anchor.click();
     URL.revokeObjectURL(url);
-    notify('Workspace saved as a portable .muse file.', 'success');
+    return true;
+  }
+
+  function pageToMarkdown(cur: Page) {
+    if (cur.pageType === 'database' && cur.databaseConfig) {
+      const db = cur.databaseConfig;
+      let md = `# ${cur.icon || '📊'} ${cur.title}\n\n`;
+      md += `*Exported from Muse on ${new Date().toLocaleDateString()}*\n\n`;
+      md += '| Task | Status | Priority | Assignee | Timeline | Progress |\n';
+      md += '| :--- | :--- | :--- | :--- | :--- | :--- |\n';
+      db.records.forEach((rec) => {
+        md += `| ${rec.values['prop-title'] || 'Untitled'} | ${rec.values['prop-status'] || 'To Do'} | ${rec.values['prop-priority'] || 'Normal'} | ${rec.values['prop-assignee'] || 'Unassigned'} | ${rec.values['prop-date'] || '-'} | ${rec.values['prop-progress'] || 0}% |\n`;
+      });
+      return md;
+    }
+    let text = cur.content || '';
+    text = text
+      .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '\n# $1\n')
+      .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '\n## $1\n')
+      .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '\n### $1\n')
+      .replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n')
+      .replace(/<blockquote[^>]*>(.*?)<\/blockquote>/gi, '\n> $1\n')
+      .replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`')
+      .replace(/<p[^>]*>(.*?)<\/p>/gi, '$1\n\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<hr\s*\/?>/gi, '\n---\n')
+      .replace(/<img[^>]*src=["']([^"']*)["'][^>]*alt=["']([^"']*)["'][^>]*>/gi, '![$2]($1)\n')
+      .replace(/<[^>]+>/g, '');
+    return `# ${cur.icon || '📄'} ${cur.title}\n\n${text.trim()}`;
+  }
+
+  async function persistWorkspaceState() {
+    flushActiveEditor();
+    saveLocalPages(pages, 'local', false);
+    saveTeamspaces(teamspaces);
+    pendingNativePages.clear();
+    await Promise.all(pages.map((page) => tauriSavePage(page)));
+  }
+
+  async function handleRequestWindowClose() {
+    if (windowCloseInProgress) return;
+    windowCloseInProgress = true;
+    try {
+      await persistWorkspaceState();
+      allowWindowClose = true;
+      await tauriControlWindow('close');
+    } catch (error) {
+      windowCloseInProgress = false;
+      notify(error instanceof Error ? error.message : 'Unable to save before closing.', 'error');
+    }
+  }
+
+  async function handleSaveWorkspace(forceSaveAs = false) {
+    try {
+      await persistWorkspaceState();
+      notify('Saved successfully.', 'success');
+      const document = createWorkspaceDocument(pages, teamspaces);
+      const content = JSON.stringify(document, null, 2);
+      const picker = (window as any).showSaveFilePicker as undefined | ((options: any) => Promise<any>);
+      if (workspaceNativePath && !forceSaveAs) {
+        const saved = await tauriSaveWorkspaceFile(workspaceNativePath, content);
+        if (!saved) throw new Error('Unable to save the workspace file.');
+      } else if ((forceSaveAs || !workspaceFileHandle) && picker) {
+        workspaceFileHandle = await picker({
+          suggestedName: workspaceFileName || `muse-workspace-${new Date().toISOString().slice(0, 10)}.muse`,
+          types: [{ description: 'Muse portable workspace', accept: { 'application/json': ['.muse'] } }],
+        });
+        workspaceFileName = workspaceFileHandle.name || null;
+      }
+      if (workspaceNativePath && !forceSaveAs) {
+        // The native backend already wrote the associated workspace file.
+      } else if (workspaceFileHandle) {
+        const writable = await workspaceFileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+      } else {
+        const saved = await saveAsFile(content, `muse-workspace-${new Date().toISOString().slice(0, 10)}.muse`, 'application/json', '.muse', 'Muse portable workspace');
+        if (!saved) return;
+      }
+      notify(`Saved successfully${workspaceFileName ? ` to ${workspaceFileName}` : ''}.`, 'success');
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') notify(error instanceof Error ? error.message : 'Unable to save workspace.', 'error');
+    }
+  }
+
+  function replaceInCurrentPage(query: string, replacement: string, replaceAll: boolean) {
+    const cur = pages.find((page) => page.id === currentPageId);
+    if (!cur || cur.isLocked || !query) return 0;
+    const root = document.createElement('div');
+    root.innerHTML = cur.content || '';
+    const lowerQuery = query.toLocaleLowerCase();
+    let count = 0;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode() as Text | null;
+    while (node) {
+      const original = node.data;
+      const lower = original.toLocaleLowerCase();
+      let cursor = 0;
+      let index = lower.indexOf(lowerQuery);
+      if (index >= 0) {
+        let next = '';
+        while (index >= 0) {
+          next += original.slice(cursor, index) + replacement;
+          cursor = index + query.length;
+          count += 1;
+          if (!replaceAll) break;
+          index = lower.indexOf(lowerQuery, cursor);
+        }
+        node.data = next + original.slice(cursor);
+        if (!replaceAll) break;
+      }
+      node = walker.nextNode() as Text | null;
+    }
+    if (count) handleUpdatePage({ id: cur.id, content: root.innerHTML, updatedAt: Date.now() });
+    return count;
+  }
+
+  async function handleSaveFileAs() {
+    const cur = pages.find((page) => page.id === currentPageId);
+    if (!cur) return;
+    const safeName = cur.title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'untitled';
+    const saved = await saveAsFile(pageToMarkdown(cur), `${safeName}.md`, 'text/markdown', '.md', 'Markdown note');
+    if (saved) notify(`Saved “${cur.title}” as a Markdown file.`, 'success');
   }
 
   async function handleWorkspaceFile(event: Event) {
@@ -817,6 +1212,9 @@
     if (!file) return;
     try {
       handleImportLocalWorkspace(parseWorkspaceDocument(JSON.parse(await file.text())));
+      workspaceFileName = file.name;
+      workspaceFileHandle = null;
+      workspaceNativePath = null;
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to open workspace.', 'error');
     }
@@ -856,7 +1254,38 @@
     workspaceClosed = true;
     currentPageId = '';
     openTabIds = [];
+    workspaceFileHandle = null;
+    workspaceFileName = null;
+    workspaceNativePath = null;
     notify('Workspace closed. Your saved local data was not deleted.', 'info');
+  }
+
+  function setAIPanelWidth(width: number, persist = false) {
+    const nextWidth = Math.max(300, Math.min(620, Math.round(width)));
+    settings = { ...settings, aiPanelWidth: nextWidth };
+    if (persist) saveSettings(settings);
+  }
+
+  function startAIPanelResize(event: PointerEvent) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = settings.aiPanelWidth;
+    document.documentElement.classList.add('resizing-workspace-panes');
+    const move = (next: PointerEvent) => setAIPanelWidth(startWidth - (next.clientX - startX));
+    const end = () => {
+      document.documentElement.classList.remove('resizing-workspace-panes');
+      saveSettings(settings);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end, { once: true });
+  }
+
+  function resizeAIPanelWithKeyboard(event: KeyboardEvent) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    setAIPanelWidth(settings.aiPanelWidth + (event.key === 'ArrowLeft' ? 20 : -20), true);
   }
 
   let activePages = $derived(pages.filter((p) => !p.isTrash));
@@ -886,16 +1315,16 @@
     </div>
   {/if}
   <MacOverlayScrollbar />
-  <!-- 100% macOS Titlebar with Traffic Lights, Badges & Presence -->
+  <!-- Desktop titlebar with navigation, actions, and presence -->
   <MacOSTitleBar
     currentTrail={breadcrumbTrail}
     currentPage={currentPage}
     syncState={syncState}
     user={user}
-    theme={settings.theme}
     unreadCommentsCount={currentPage?.comments?.filter((c) => !c.resolved).length || 0}
+    isDark={resolvedDarkTheme}
     onToggleTheme={() => {
-      const next = settings.theme === 'dark' ? 'light' : 'dark';
+      const next = resolvedDarkTheme ? 'light' : 'dark';
       settings = { ...settings, theme: next as AppSettings['theme'] };
       saveSettings(settings);
     }}
@@ -916,35 +1345,39 @@
     onOpenComments={() => (isCommentsOpen = true)}
     onOpenAI={() => (isAIWorkspaceOpen = !isAIWorkspaceOpen)}
     onOpenAgents={() => (isAgentsOpen = true)}
-    onOpenCalendar={() => (isCalendarOpen = true)}
+    onOpenCalendar={openCalendar}
     onOpenAuditLog={() => (isAuditLogOpen = true)}
     onToggleLockPage={handleToggleLockPage}
     onToggleVerifyPage={handleToggleVerifyPage}
     onExportPage={handleExportPage}
     onUndo={() => editorCommand('undo')}
     onRedo={() => editorCommand('redo')}
+    onOpenFind={() => (isFindReplaceOpen = true)}
     canUndo={canEditorUndo}
     canRedo={canEditorRedo}
     onSelectPage={openPage}
     onDeletePage={() => currentPage && handleDeletePage(currentPage.id)}
-    onNewPage={() => handleCreatePage(null, 'document')}
+    onNewPage={() => handleCreatePage(null, 'document', activeTeamspaceId)}
     onOpenFile={() => documentMenuInput?.click()}
     onOpenWorkspace={() => workspaceMenuInput?.click()}
     onSaveWorkspace={handleSaveWorkspace}
+    onSaveFileAs={handleSaveFileAs}
     onCloseWorkspace={handleCloseWorkspace}
+    onCloseWindow={handleRequestWindowClose}
   />
 
   <input bind:this={workspaceMenuInput} class="hidden-file-input" type="file" accept="application/json,.json,.muse" onchange={handleWorkspaceFile} />
   <input bind:this={documentMenuInput} class="hidden-file-input" type="file" accept=".md,.txt,.csv,.json,.html,.pdf,.doc,.docx,text/*,application/pdf" onchange={handleDocumentFile} />
 
   <div class="workspace-canvas">
-    <!-- macOS Translucent Sidebar with Teamspaces & DBs -->
+    <!-- Workspace sidebar with teamspaces and databases -->
     <Sidebar
       pages={workspaceClosed ? [] : pages}
       currentPageId={currentPage?.id || ''}
       syncState={syncState}
       user={sidebarUser}
       teamspaces={teamspaces}
+      {activeTeamspaceId}
       onSelectPage={openPage}
       onCreatePage={handleCreatePage}
       onDuplicatePage={handleDuplicatePage}
@@ -953,11 +1386,15 @@
       onPermanentDeletePage={handlePermanentDeletePage}
       onReorderPages={handleReorderPages}
       onMovePageToTeamspace={handleMovePageToTeamspace}
+      onCreateTeamspace={handleCreateTeamspace}
+      onUpdateTeamspace={handleUpdateTeamspace}
+      onDeleteTeamspace={handleDeleteTeamspace}
+      onSelectTeamspace={(teamspaceId) => (activeTeamspaceId = teamspaceId)}
       onOpenSearch={() => (isSearchOpen = true)}
       onOpenSettings={() => (isSettingsOpen = true)}
       onOpenProfile={() => { settingsInitialTab = 'drive'; isSettingsOpen = true; }}
       onOpenAI={() => (isAIWorkspaceOpen = !isAIWorkspaceOpen)}
-      onOpenCalendar={() => (isCalendarOpen = true)}
+      onOpenCalendar={openCalendar}
       onOpenMeetingNotes={() => (isMeetingNotesOpen = true)}
       onManualSync={handleManualSync}
       isCollapsed={isSidebarCollapsed}
@@ -982,7 +1419,7 @@
       <div class="flex-1 flex flex-col items-center justify-center text-neutral-500 gap-3">
         <p class="text-sm">No page selected</p>
         <button
-          onclick={() => handleCreatePage(null)}
+          onclick={() => handleCreatePage(null, 'document', activeTeamspaceId)}
           class="mac-btn primary"
         >
           Create a page
@@ -991,6 +1428,18 @@
     {/if}
 
     {#if currentPage && isAIWorkspaceOpen}
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div
+        class="workspace-pane-resizer"
+        role="separator"
+        aria-label="Resize editor and Muse AI panels"
+        aria-orientation="vertical"
+        tabindex="0"
+        onpointerdown={startAIPanelResize}
+        onkeydown={resizeAIPanelWithKeyboard}
+        title="Drag to resize Editor and Muse AI"
+      ><span></span></div>
       <AIWorkspacePanel
         page={currentPage}
         apiKey={settings.customGeminiApiKey}
@@ -1040,14 +1489,18 @@
     onNotify={notify}
   />
 
-  <NotionCalendarModal
-    isOpen={isCalendarOpen}
-    onClose={() => (isCalendarOpen = false)}
-    pages={pages}
-    onSelectPage={openPage}
-    onUpdateRecordDate={handleCalendarRecordDate}
-    startOfWeek={settings.startOfWeek}
-  />
+  {#if isCalendarOpen}
+    <NotionCalendarModal
+      isOpen={true}
+      onClose={() => (isCalendarOpen = false)}
+      pages={pages}
+      onSelectPage={openPage}
+      onCreateRecord={handleCreateCalendarRecord}
+      onUpdateRecord={handleUpdateCalendarRecord}
+      onDeleteRecord={handleDeleteCalendarRecord}
+      startOfWeek={settings.startOfWeek}
+    />
+  {/if}
 
   <AuditLogModal
     isOpen={isAuditLogOpen}
@@ -1079,6 +1532,20 @@
     pages={pages}
     onSelectPage={openPage}
     onClose={() => (isSearchOpen = false)}
+  />
+
+  <FindReplaceBar
+    isOpen={isFindReplaceOpen}
+    searchableText={currentPage?.content?.replace(/<[^>]+>/g, ' ') || ''}
+    onReplace={replaceInCurrentPage}
+    onClose={() => (isFindReplaceOpen = false)}
+  />
+
+  <AppContextMenu
+    onNewPage={() => handleCreatePage(null, 'document', activeTeamspaceId)}
+    onSave={() => void handleSaveWorkspace()}
+    onFind={() => (isFindReplaceOpen = true)}
+    onOpenSettings={() => (isSettingsOpen = true)}
   />
 
   <SettingsModal

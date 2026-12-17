@@ -1,8 +1,8 @@
 {
-  "name": "muse-notion",
+  "name": "muse",
   "private": true,
-  "version": "3.8.4",
-  "description": "Muse — High-Performance Notion Clone with Svelte 5 & Tauri 2.0 (macOS UI)",
+  "version": "1.1.4",
+  "description": "Muse — local-first knowledge, AI and workspace application",
   "author": "Muse Contributors",
   "license": "Apache-2.0",
   "type": "module",
@@ -20,7 +20,8 @@
     "tauri:build": "powershell -ExecutionPolicy Bypass -File scripts/build-tauri.ps1"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0"
+    "@google/genai": "^2.4.0",
+    "katex": "^0.19.0"
   },
   "devDependencies": {
     "@lucide/svelte": "^1.53.0",
@@ -36,7 +37,6 @@
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",
     "dotenv": "^17.2.3",
-    "firebase": "^12.19.0",
     "svelte": "^5.57.2",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",

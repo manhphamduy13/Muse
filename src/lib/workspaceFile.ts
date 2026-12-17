@@ -5,7 +5,7 @@ export const WORKSPACE_SCHEMA = 'muse.workspace.v2';
 export interface WorkspaceDocument {
   schema: typeof WORKSPACE_SCHEMA;
   formatVersion: 2;
-  app: 'Muse Notion';
+  app: 'Muse';
   exportedAt: string;
   pages: Page[];
   teamspaces: Teamspace[];
@@ -15,7 +15,7 @@ export function createWorkspaceDocument(pages: Page[], teamspaces: Teamspace[]):
   return {
     schema: WORKSPACE_SCHEMA,
     formatVersion: 2,
-    app: 'Muse Notion',
+    app: 'Muse',
     exportedAt: new Date().toISOString(),
     pages,
     teamspaces,

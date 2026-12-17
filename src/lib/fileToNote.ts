@@ -1,5 +1,3 @@
-import { createPartFromUri, GoogleGenAI } from '@google/genai';
-
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 
 function inferMimeType(file: File) {
@@ -19,6 +17,7 @@ export async function convertFileToNote(file: File, apiKey: string) {
   if (!apiKey.trim()) throw new Error('Add your Gemini API key in Settings first.');
   if (file.size > MAX_FILE_BYTES) throw new Error('File is too large. Please choose a file up to 500 MB.');
 
+  const { createPartFromUri, GoogleGenAI } = await import('@google/genai');
   const ai = new GoogleGenAI({ apiKey: apiKey.trim() });
   const mimeType = inferMimeType(file);
   let uploaded = await ai.files.upload({ file, config: { mimeType, displayName: file.name } });

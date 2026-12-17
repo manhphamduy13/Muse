@@ -1,0 +1,363 @@
+{
+  "source": "manhphamduy-recovered-2026-10-21.muse",
+  "sourceSchema": "muse.workspace.v2",
+  "sourceExportedAt": "2026-10-21T14:52:03.348Z",
+  "notionExportedAt": "2026-10-22T14:07:32.893678+00:00",
+  "pageCount": 31,
+  "databaseCount": 4,
+  "imageReferences": 104,
+  "uniqueLocalAssets": 108,
+  "teamspaces": [
+    {
+      "id": "ts-general",
+      "name": "General",
+      "icon": "📚",
+      "description": "Company-wide announcements and shared knowledge",
+      "access": "open",
+      "memberCount": 18
+    },
+    {
+      "id": "ts-07cbb737-a9c8-4a13-90a9-9c7c8a08cc31",
+      "name": "CE",
+      "icon": "🤖",
+      "description": "CE teamspace",
+      "access": "open",
+      "memberCount": 1
+    },
+    {
+      "id": "ts-f0955056-5da4-4f4c-b52f-f60a6c224dce",
+      "name": "Finance and Investment",
+      "icon": "💵",
+      "description": "Finance and Investment teamspace",
+      "access": "open",
+      "memberCount": 1
+    },
+    {
+      "id": "ts-af5291b1-2352-4e45-aabd-023ac1e993e7",
+      "name": "Reading paper",
+      "icon": "⚛️",
+      "description": "Reading paper teamspace",
+      "access": "open",
+      "memberCount": 1
+    }
+  ],
+  "pages": [
+    {
+      "id": "page-1791790677908",
+      "title": "OS",
+      "icon": "🧠",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/General/🧠 OS.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791993151487",
+      "title": "ML",
+      "icon": "🤖",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/🤖 ML.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "ai-note-1792073535349",
+      "title": "Muse AI - ML",
+      "icon": "📝",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📝 Muse AI - ML.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "ai-note-1792073578480",
+      "title": "Muse AI - ML",
+      "icon": "📝",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📝 Muse AI - ML (2).html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791986769446",
+      "title": "DL",
+      "icon": "🧠",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/🧠 DL.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791626052771",
+      "title": "Password for Muse website",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/General/✦ Password for Muse website.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791988323213",
+      "title": "Learn AI",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Learn AI.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791993134163",
+      "title": "Untitled",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Untitled.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791987865345",
+      "title": "DSA",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ DSA.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791987894500",
+      "title": "Git",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/📚 General/✦ Git.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791988715294",
+      "title": "Need to study",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/📚 General/✦ Need to study.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791988743432",
+      "title": "Thực tập ngoài trường",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Thực tập ngoài trường.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989006899",
+      "title": "Investment strategy",
+      "icon": "✦",
+      "teamspace": "Finance and Investment",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/💵 Finance and Investment/✦ Investment strategy.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989153518",
+      "title": "Computer Network",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Computer Network.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989226701",
+      "title": "Docker notes",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/📚 General/✦ Docker notes.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989253493",
+      "title": "Viettel",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/📚 General/✦ Viettel.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989336396",
+      "title": "Computer Architecture",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Computer Architecture.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791989646281",
+      "title": "Memory Attention",
+      "icon": "✦",
+      "teamspace": "Reading paper",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/⚛️ Reading paper/✦ Memory Attention.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791987079417",
+      "title": "Mathematical Modeling",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Mathematical Modeling.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791986402910",
+      "title": "Discrete Mathematics",
+      "icon": "🧠",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/🧠 Discrete Mathematics.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791985943875",
+      "title": "Electrical-Electronic Circuit",
+      "icon": "⚡",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/⚡ Electrical-Electronic Circuit.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791985846776",
+      "title": "Performance Evaluation",
+      "icon": "✦",
+      "teamspace": "CE",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/🤖 CE/✦ Performance Evaluation.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791621829360",
+      "title": "Drones",
+      "icon": "🚀",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": false,
+      "html": "pages/General/🚀 Drones.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "db-1791555503377",
+      "title": "New Database",
+      "icon": "📊",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📊 New Database.html",
+      "databaseCsv": "pages/Trash/📊 New Database - database.csv"
+    },
+    {
+      "id": "db-1791476431292",
+      "title": "New Database",
+      "icon": "📊",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📊 New Database (2).html",
+      "databaseCsv": "pages/Trash/📊 New Database (2) - database.csv"
+    },
+    {
+      "id": "muse-journal",
+      "title": "Daily Notes & Sprint Reflections",
+      "icon": "☀️",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/☀️ Daily Notes & Sprint Reflections.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "page-1791626148662",
+      "title": "Untitled",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/✦ Untitled.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "db-1791474521660",
+      "title": "New Database",
+      "icon": "📊",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📊 New Database (3).html",
+      "databaseCsv": "pages/Trash/📊 New Database (3) - database.csv"
+    },
+    {
+      "id": "muse-db-roadmap",
+      "title": "Product Roadmap & Engineering Sprints",
+      "icon": "📊",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/📊 Product Roadmap & Engineering Sprints.html",
+      "databaseCsv": "pages/Trash/📊 Product Roadmap & Engineering Sprints - database.csv"
+    },
+    {
+      "id": "muse-welcome",
+      "title": "Welcome to Muse",
+      "icon": "✦",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/✦ Welcome to Muse.html",
+      "databaseCsv": null
+    },
+    {
+      "id": "muse-verified-wiki",
+      "title": "Engineering SOP & Architecture Standards",
+      "icon": "🛡️",
+      "teamspace": "General",
+      "parentId": null,
+      "isTrash": true,
+      "html": "pages/Trash/🛡️ Engineering SOP & Architecture Standards.html",
+      "databaseCsv": null
+    }
+  ],
+  "remoteDownloadFailures": [
+    {
+      "url": "https://images.unsplash.com/photo-1507842229451-7f01be7fe7ab?auto=format&fit=crop&w=1600&q=85",
+      "error": "HTTP Error 404: Not Found"
+    }
+  ],
+  "warnings": []
+}

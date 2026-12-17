@@ -9,8 +9,8 @@
     currentPage,
     syncState = 'idle',
     user = null,
-    theme = 'system',
     unreadCommentsCount = 0,
+    isDark = false,
     onToggleTheme,
     onOpenSearch,
     onOpenArchitectureGuide,
@@ -30,6 +30,7 @@
     onExportPage,
     onUndo,
     onRedo,
+    onOpenFind,
     canUndo = false,
     canRedo = false,
     onSelectPage,
@@ -38,14 +39,16 @@
     onOpenFile,
     onOpenWorkspace,
     onSaveWorkspace,
+    onSaveFileAs,
     onCloseWorkspace,
+    onCloseWindow,
   } = $props<{
     currentTrail: Page[];
     currentPage: Page | undefined;
     syncState: DriveSyncState;
     user: UserProfile | null;
-    theme: 'dark' | 'light' | 'system';
     unreadCommentsCount: number;
+    isDark: boolean;
     onToggleTheme: () => void;
     onOpenSearch: () => void;
     onOpenArchitectureGuide: () => void;
@@ -65,6 +68,7 @@
     onExportPage: (format: 'markdown' | 'json') => void;
     onUndo: () => void;
     onRedo: () => void;
+    onOpenFind: () => void;
     canUndo: boolean;
     canRedo: boolean;
     onSelectPage: (id: string) => void;
@@ -73,7 +77,9 @@
     onOpenFile: () => void;
     onOpenWorkspace: () => void;
     onSaveWorkspace: () => void;
+    onSaveFileAs: () => void;
     onCloseWorkspace: () => void;
+    onCloseWindow: () => void;
   }>();
 
   let showStorage = $state(false);
@@ -85,20 +91,20 @@
     action();
   }
 
-  function controlWindow(action: 'minimize' | 'maximize' | 'close') {
+  function controlWindow(action: 'minimize' | 'maximize') {
     void tauriControlWindow(action);
   }
 
   let syncLabel = $derived(
-    syncState === 'synced' ? 'Synced to Cloud' : syncState === 'syncing' ? 'Syncing…' : syncState === 'error' ? 'Sync error' : 'Local SQLite'
+    syncState === 'synced' ? 'Synced to Cloud' : syncState === 'syncing' ? 'Syncing…' : syncState === 'error' ? 'Cannot connect to Google Drive' : 'Local SQLite'
   );
 </script>
 
 <header class="mac-titlebar-container window-drag" data-tauri-drag-region>
-  <!-- LEFT: macOS Traffic Lights & Navigation -->
+  <!-- LEFT: Window controls and navigation -->
   <div class="mac-titlebar-left window-no-drag">
-    <div class="mac-traffic-lights" aria-label="macOS Window Controls">
-      <button class="traffic-light traffic-close" onclick={() => controlWindow('close')} title="Close (⌘W)">
+    <div class="mac-traffic-lights" aria-label="Window controls">
+      <button class="traffic-light traffic-close" onclick={onCloseWindow} title="Close (⌘W)">
         <span>×</span>
       </button>
       <button class="traffic-light traffic-minimize" onclick={() => controlWindow('minimize')} title="Minimize (⌘M)">
@@ -118,12 +124,12 @@
         <button class:active={activeAppMenu === 'file'} onclick={() => (activeAppMenu = activeAppMenu === 'file' ? null : 'file')}>File</button>
         {#if activeAppMenu === 'file'}
           <div class="mac-dropdown-menu mac-menubar-dropdown" role="menu">
+            <button class="dropdown-item" onclick={() => runMenu(onSaveWorkspace)}><Icon name="save" size={13} /><span>Save File</span><kbd>Ctrl S</kbd></button>
+            <button class="dropdown-item" onclick={() => runMenu(onSaveFileAs)}><Icon name="file-text" size={13} /><span>Save File As…</span><kbd>Ctrl Shift S</kbd></button>
+            <div class="dropdown-separator"></div>
             <button class="dropdown-item" onclick={() => runMenu(onNewPage)}><Icon name="file-plus" size={13} /><span>New Page</span><kbd>Ctrl N</kbd></button>
             <button class="dropdown-item" onclick={() => runMenu(onOpenFile)}><Icon name="file" size={13} /><span>Open File…</span><kbd>Ctrl O</kbd></button>
             <button class="dropdown-item" onclick={() => runMenu(onOpenWorkspace)}><Icon name="folder-open" size={13} /><span>Open Workspace…</span></button>
-            <div class="dropdown-separator"></div>
-            <button class="dropdown-item" onclick={() => runMenu(onSaveWorkspace)}><Icon name="save" size={13} /><span>Save Workspace</span><kbd>Ctrl S</kbd></button>
-            <button class="dropdown-item danger" onclick={() => runMenu(onCloseWorkspace)}><Icon name="x" size={13} /><span>Close Workspace</span></button>
           </div>
         {/if}
       </div>
@@ -135,7 +141,7 @@
             <button class="dropdown-item" onclick={() => runMenu(onUndo)} disabled={!canUndo}><Icon name="rotate-ccw" size={13} /><span>Undo</span><kbd>Ctrl Z</kbd></button>
             <button class="dropdown-item" onclick={() => runMenu(onRedo)} disabled={!canRedo}><Icon name="refresh-cw" size={13} /><span>Redo</span><kbd>Ctrl Shift Z</kbd></button>
             <div class="dropdown-separator"></div>
-            <button class="dropdown-item" onclick={() => runMenu(onOpenSearch)}><Icon name="search" size={13} /><span>Find in workspace</span><kbd>Ctrl K</kbd></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenFind)}><Icon name="search" size={13} /><span>Find &amp; Replace</span><kbd>Ctrl F</kbd></button>
           </div>
         {/if}
       </div>
@@ -146,7 +152,6 @@
           <div class="mac-dropdown-menu mac-menubar-dropdown" role="menu">
             <button class="dropdown-item" onclick={() => runMenu(onToggleSidebar)}><Icon name="panel-left" size={13} /><span>Toggle Sidebar</span></button>
             <button class="dropdown-item" onclick={() => runMenu(onToggleTheme)}><Icon name="sun" size={13} /><span>Change Appearance</span></button>
-            <button class="dropdown-item" onclick={() => runMenu(onOpenSettings)}><Icon name="settings" size={13} /><span>Settings</span><kbd>Ctrl ,</kbd></button>
           </div>
         {/if}
       </div>
@@ -155,7 +160,6 @@
         <button class:active={activeAppMenu === 'workspace'} onclick={() => (activeAppMenu = activeAppMenu === 'workspace' ? null : 'workspace')}>Workspace</button>
         {#if activeAppMenu === 'workspace'}
           <div class="mac-dropdown-menu mac-menubar-dropdown" role="menu">
-            <button class="dropdown-item" onclick={() => runMenu(onSaveWorkspace)}><Icon name="save" size={13} /><span>Save portable workspace</span></button>
             <button class="dropdown-item" onclick={() => runMenu(onManualSync)}><Icon name="refresh-cw" size={13} /><span>Sync now</span></button>
             <button class="dropdown-item" onclick={() => runMenu(onOpenShare)}><Icon name="share-2" size={13} /><span>Share</span></button>
             <div class="dropdown-separator"></div>
@@ -170,9 +174,12 @@
           <div class="mac-dropdown-menu mac-menubar-dropdown" role="menu">
             <button class="dropdown-item" onclick={() => runMenu(onOpenSearch)}><Icon name="search" size={13} /><span>Command Search</span><kbd>Ctrl K</kbd></button>
             <button class="dropdown-item" onclick={() => runMenu(onOpenAI)}><Icon name="sparkles" size={13} /><span>Ask Muse AI</span><kbd>Ctrl J</kbd></button>
-            <button class="dropdown-item" onclick={() => runMenu(onOpenSettings)}><Icon name="settings" size={13} /><span>Workspace Settings</span></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenCalendar)}><Icon name="calendar" size={13} /><span>Muse Calendar</span></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenAgents)}><Icon name="bot" size={13} /><span>Workspace Agents</span></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenAuditLog)}><Icon name="file-text" size={13} /><span>Enterprise Audit Log</span></button>
             <div class="dropdown-separator"></div>
-            <button class="dropdown-item" onclick={() => runMenu(onOpenArchitectureGuide)}><Icon name="network" size={13} /><span>Architecture Guide</span></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenSettings)}><Icon name="settings" size={13} /><span>Settings</span><kbd>Ctrl ,</kbd></button>
+            <button class="dropdown-item" onclick={() => runMenu(onOpenArchitectureGuide)}><Icon name="sparkles" size={13} /><span>App Introduction</span></button>
           </div>
         {/if}
       </div>
@@ -222,7 +229,7 @@
     </div>
   </div>
 
-  <!-- RIGHT: Action Controls (Consistent macOS spacing) -->
+  <!-- RIGHT: Workspace actions -->
   <div class="mac-titlebar-right window-no-drag">
     <!-- Comments Button -->
     <button class="mac-action-pill discussion-action relative" onclick={onOpenComments} title="Comments on Page · Open discussion">
@@ -233,8 +240,8 @@
       {/if}
     </button>
 
-    <!-- Notion AI Sparkles Button -->
-    <button class="mac-icon-btn ai-sparkle" onclick={onOpenAI} title="Notion AI & Agents (⌘J)">
+    <!-- Muse AI Sparkles Button -->
+    <button class="mac-icon-btn ai-sparkle" onclick={onOpenAI} title="Muse AI & Agents (Ctrl+J)">
       <Icon name="sparkles" size={14} />
     </button>
 
@@ -283,6 +290,13 @@
             </div>
           </div>
 
+          {#if syncState === 'error'}
+            <div class="popover-error-banner">
+              <Icon name="alert-triangle" size={13} />
+              <span>Cannot connect to Google Drive</span>
+            </div>
+          {/if}
+
           <div class="popover-actions">
             {#if user}
               <button class="popover-btn primary" onclick={() => { showStorage = false; onManualSync(); }}>
@@ -298,7 +312,7 @@
                 <Icon name="cloud" size={13} />
                 <span>Connect Google Drive</span>
               </button>
-              <button class="popover-btn" onclick={() => { showStorage = false; onManualSync(); }}>
+              <button class="popover-btn save-action" onclick={() => { showStorage = false; onManualSync(); }}>
                 <Icon name="save" size={13} />
                 <span>Save Local SQLite</span>
               </button>
@@ -335,26 +349,6 @@
 
           <div class="dropdown-divider"></div>
 
-          <div class="menu-group-header">Workflows</div>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenCalendar(); }}>
-            <Icon name="calendar" size={13} />
-            <span>Notion Calendar</span>
-          </button>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenAgents(); }}>
-            <Icon name="bot" size={13} />
-            <span>Autonomous Agents</span>
-          </button>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenShare(); }}>
-            <Icon name="users" size={13} />
-            <span>Share workspace</span>
-          </button>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenAuditLog(); }}>
-            <Icon name="file-text" size={13} />
-            <span>Enterprise Audit Log</span>
-          </button>
-
-          <div class="dropdown-divider"></div>
-
           <div class="menu-group-header">Export</div>
           <button class="dropdown-item" onclick={() => { showMoreMenu = false; onExportPage('markdown'); }}>
             <Icon name="download" size={13} />
@@ -372,25 +366,20 @@
             <span>Move Page to Trash</span>
           </button>
 
-          <div class="dropdown-divider"></div>
-
-          <div class="menu-group-header">System</div>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onToggleTheme(); }}>
-            <Icon name="sun-moon" size={13} />
-            <span>Toggle Theme ({theme === 'dark' ? 'Light' : 'Dark'})</span>
-          </button>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenSettings(); }}>
-            <Icon name="settings" size={13} />
-            <span>Preferences…</span>
-            <kbd class="menu-kbd">⌘,</kbd>
-          </button>
-          <button class="dropdown-item" onclick={() => { showMoreMenu = false; onOpenArchitectureGuide(); }}>
-            <Icon name="hard-drive" size={13} />
-            <span>System architecture</span>
-          </button>
         </div>
       {/if}
     </div>
+
+    <button
+      class="mac-icon-btn appearance-toggle"
+      class:active={isDark}
+      onclick={onToggleTheme}
+      title={isDark ? 'Switch to Light appearance' : 'Switch to Dark appearance'}
+      aria-label={isDark ? 'Switch to Light appearance' : 'Switch to Dark appearance'}
+      aria-pressed={isDark}
+    >
+      <Icon name={isDark ? 'sun' : 'moon'} size={14} />
+    </button>
 
   </div>
 

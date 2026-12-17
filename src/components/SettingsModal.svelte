@@ -86,7 +86,7 @@
     { id: 'ai', label: 'Muse AI', icon: 'sparkles' },
     { id: 'drive', label: 'Account & Drive', icon: 'cloud' },
     { id: 'data', label: 'Data & Backup', icon: 'download' },
-    { id: 'opensource', label: 'Architecture', icon: 'hard-drive' },
+    { id: 'opensource', label: 'About Muse', icon: 'sparkles' },
   ];
   const customCssPlaceholder = ':root { --accent: #7c5cff; }\n.mac-sidebar { /* your overrides */ }';
 
@@ -234,8 +234,8 @@
 
             <section class="preference-section">
               <header>
-                <h3>macOS Liquid Glass Material</h3>
-                <p>Hardware accelerated via DWM Mica / Acrylic on Iris Xe.</p>
+                <h3>Interface appearance</h3>
+                <p>Adjust color, clarity, and text sizing for a comfortable workspace.</p>
               </header>
               <div class="section-content space-y-4">
                 <div class="control-row">
@@ -376,7 +376,7 @@
                 <div class="drive-share-card">
                   <div><strong>Update source</strong><span>GitHub repository used to find newer signed releases (owner/repository).</span></div>
                   <div class="key-field">
-                    <input bind:value={updateRepository} placeholder="owner/muse-notion" aria-label="Update repository" />
+                    <input bind:value={updateRepository} placeholder="owner/muse" aria-label="Update repository" />
                     <button class="secondary-button" onclick={() => { onUpdateSettings({ updateRepository: updateRepository.trim() }); message = 'Update source saved.'; }}>Save</button>
                   </div>
                 </div>
@@ -423,7 +423,7 @@
                   <span>Summarize</span>
                   <span>Improve phrasing</span>
                   <span>Translate</span>
-                  <span>Autonomous Agents</span>
+                  <span>Workspace Agents</span>
                 </div>
               </div>
             </section>
@@ -449,8 +449,8 @@
                     {#if user?.photoURL}<img src={user.photoURL} alt="Account" referrerpolicy="no-referrer" />{:else}<span>{user?.displayName?.[0] || '?'}</span>{/if}
                   </div>
                   <div>
-                    <strong>{user?.displayName || 'Not connected'}</strong>
-                    <span>{user?.email || 'Connect an account for cloud backup'}</span>
+                    <strong>{user?.displayName || 'Cannot connect to Google Drive (Not connected)'}</strong>
+                    <span>{user?.email || 'Connect a Google account for cloud backup and cross-device sync'}</span>
                   </div>
                 </div>
 
@@ -473,21 +473,36 @@
 
                 <div class="button-row">
                   {#if user}
-                    <button class="primary-button" onclick={onForceSyncToDrive}>
+                    <button class="primary-button" onclick={onForceSyncToDrive} title="Upload the latest local workspace to Google Drive">
                       <Icon name="cloud" size={14} /> Push to Drive
                     </button>
-                    <button class="secondary-button" onclick={onForcePullFromDrive}>
+                    <button class="secondary-button" onclick={onForcePullFromDrive} title="Replace local workspace data with the latest Drive copy">
                       <Icon name="download" size={14} /> Pull from Drive
                     </button>
-                    <button class="secondary-button danger" onclick={onGoogleLogout}>
+                    <button class="secondary-button danger" onclick={onGoogleLogout} title="Disconnect this Google account without deleting local notes">
                       Disconnect
                     </button>
                   {:else}
-                    <button class="primary-button" onclick={() => { onUpdateSettings({ googleOAuthClientId: oauthClientId.trim() }); setTimeout(onGoogleSignIn, 0); }} disabled={!oauthClientId.trim()}>
+                    <button class="primary-button connect-drive-btn" onclick={() => {
+                      if (!oauthClientId.trim()) {
+                        message = 'Please enter a Google OAuth Desktop Client ID above before connecting.';
+                        return;
+                      }
+                      onUpdateSettings({ googleOAuthClientId: oauthClientId.trim() });
+                      setTimeout(onGoogleSignIn, 0);
+                    }}>
                       <Icon name="cloud" size={14} /> Connect Google Account
                     </button>
                   {/if}
                 </div>
+
+                {#if user}
+                  <div class="drive-action-help">
+                    <span><strong>Push</strong> uploads this device’s workspace.</span>
+                    <span><strong>Pull</strong> downloads the Drive copy to this device.</span>
+                    <span><strong>Disconnect</strong> signs out; local notes remain available.</span>
+                  </div>
+                {/if}
 
                 <div class="metadata-list text-xs text-muted space-y-1">
                   <div>File: <code>muse_workspace_db.json</code></div>
@@ -514,7 +529,7 @@
                     <button class="secondary-button" disabled={!localName.trim()} onclick={saveLocalProfile}>{localSignedIn ? 'Update account' : 'Create account'}</button>
                   </div>
                   <div class="button-row">
-                    <button class="primary-button" onclick={() => exportJson(createWorkspaceDocument(pages, teamspaces), `muse-workspace-${new Date().toISOString().slice(0,10)}.muse`)}><Icon name="download" size={14} /> Save Workspace</button>
+                    <button class="primary-button save-workspace-btn" onclick={() => exportJson(createWorkspaceDocument(pages, teamspaces), `muse-workspace-${new Date().toISOString().slice(0,10)}.muse`)}><Icon name="download" size={14} /> Save Workspace</button>
                     <button class="secondary-button" onclick={() => workspaceFileInput?.click()}><Icon name="folder" size={14} /> Open Workspace</button>
                     <input class="hidden-file-input" bind:this={workspaceFileInput} type="file" accept="application/json,.json,.muse" onchange={importLocalWorkspace} />
                   </div>
@@ -533,7 +548,7 @@
               <div class="section-content space-y-4">
                 <div class="button-row">
                   <button
-                    class="primary-button"
+                    class="primary-button save-workspace-btn"
                     onclick={() =>
                       exportJson(createWorkspaceDocument(pages, teamspaces), `muse-workspace-${new Date().toISOString().slice(0, 10)}.muse`)
                     }
@@ -580,30 +595,30 @@
           {#if activeTab === 'opensource'}
             <section class="preference-section">
               <header>
-                <h3>Tauri 2.0 + Svelte 5 + Rust Architecture</h3>
-                <p>Sub-millisecond local SQLite latency optimized for Intel Iris Xe.</p>
+                <h3>How Muse protects your work</h3>
+                <p>Local-first storage, responsive rendering, and optional cloud synchronization.</p>
               </header>
               <div class="section-content">
                 <div class="opensource-grid">
                   <div class="opensource-feature">
                     <Icon name="shield-check" size={17} />
                     <div>
-                      <strong>Sub-millisecond SQLite</strong>
-                      <span>All blocks and records are committed locally before sync.</span>
+                      <strong>Local-first storage</strong>
+                      <span>Pages and records are saved on this device before optional sync.</span>
                     </div>
                   </div>
                   <div class="opensource-feature">
                     <Icon name="sun-moon" size={17} />
                     <div>
-                      <strong>macOS HIG Interface</strong>
-                      <span>Traffic lights, translucent sidebar, sheet modals on Windows.</span>
+                      <strong>Adaptive desktop interface</strong>
+                      <span>Responsive panes, clear controls, and consistent themed surfaces.</span>
                     </div>
                   </div>
                   <div class="opensource-feature">
                     <Icon name="zap" size={17} />
                     <div>
-                      <strong>Hardware Acceleration</strong>
-                      <span>Under 1% idle CPU footprint on Intel Core i5-1135G7.</span>
+                      <strong>Responsive performance</strong>
+                      <span>Editing and navigation stay fast as the workspace grows.</span>
                     </div>
                   </div>
                 </div>

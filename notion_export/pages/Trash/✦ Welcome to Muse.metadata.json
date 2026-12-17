@@ -1,0 +1,29 @@
+{
+  "id": "muse-welcome",
+  "title": "Welcome to Muse",
+  "icon": "✦",
+  "coverImage": "/cover.png?v=320",
+  "parentId": null,
+  "isFavorite": true,
+  "isVerified": true,
+  "verifiedBy": "Engineering Lead",
+  "verifiedAt": 1791388025528,
+  "teamspaceId": "ts-general",
+  "createdAt": 1791388025528,
+  "updatedAt": 1791621708015,
+  "siteConfig": {
+    "isPublished": true,
+    "customSlug": "welcome-architecture",
+    "seoTitle": "Muse Workspace Architecture",
+    "seoDescription": "Local-first knowledge workspace with AI assistance and portable files.",
+    "allowSearch": true,
+    "theme": "auto",
+    "publishedAt": 1791388025528
+  },
+  "isTrash": true,
+  "isLocked": false,
+  "pageType": "document",
+  "createdAtISO": "2026-10-07T15:47:05.528000+00:00",
+  "updatedAtISO": "2026-10-10T08:41:48.015000+00:00",
+  "teamspaceName": "General"
+}

@@ -2,18 +2,26 @@
   import { onMount, onDestroy, untrack } from 'svelte';
   import { Editor } from '@tiptap/core';
   import StarterKit from '@tiptap/starter-kit';
-  import TaskList from '@tiptap/extension-task-list';
-  import TaskItem from '@tiptap/extension-task-item';
   import Placeholder from '@tiptap/extension-placeholder';
   import type { Page } from '../types';
   import Icon from './Icon.svelte';
   import SlashMenu from './SlashMenu.svelte';
+  import IconPicker from './IconPicker.svelte';
   import AIFloatingBar from './AIFloatingBar.svelte';
   import DatabaseViewContainer from './database/DatabaseViewContainer.svelte';
   import { streamAIResponse } from '../lib/aiStream';
   import { clickOutside } from '../lib/clickOutside';
   import { FontSize } from '../lib/fontSizeExtension';
-  import { TextSelection } from 'prosemirror-state';
+  import { FontFamily } from '../lib/fontFamilyExtension';
+  import { EditorImage } from '../lib/imageExtension';
+  import { IndependentLine, normalizeIndependentEditorContent, convertPlainTextToIndependentLines, convertPlainTextToParagraphs, stripClipboardFragmentMarkers, type IndependentLineKind } from '../lib/independentLineExtension';
+  import { StructuredBlockIdentity } from '../lib/structuredBlockExtension';
+  import { MathEquation } from '../lib/mathEquationExtension';
+  import { InlineSubscript } from '../lib/subscriptExtension';
+  import { InlineSuperscript } from '../lib/superscriptExtension';
+  import { InlineMathEquation } from '../lib/inlineMathEquationExtension';
+  import { Selection, TextSelection } from 'prosemirror-state';
+  import { joinBackward } from 'prosemirror-commands';
 
   let {
     page,
@@ -44,8 +52,6 @@
     'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1400&q=80',
   ];
 
-  const PRESET_EMOJIS = ['📝', '🚀', '📚', '💡', '⚡', '🎯', '🛠️', '📅', '🧠', '💼', '🎨', '🌟', '🔍', '📈', '💻', '📌'];
-
   let title = $state('');
   let showEmojiPicker = $state(false);
   let showCoverPicker = $state(false);
@@ -60,6 +66,7 @@
   let blockMenuOpen = $state(false);
   let blockMenuElement = $state<HTMLDivElement | null>(null);
   let blockMenuPosition = $state({ top: 0, left: 0, ready: false });
+  let blockMenuTargetPos: number | null = null;
   let draggedBlockPos: number | null = null;
   let scrollContainer = $state<HTMLDivElement | null>(null);
 
@@ -68,6 +75,22 @@
   let fontSizeTriggerElement = $state<HTMLButtonElement | null>(null);
   let fontSizeMenuElement = $state<HTMLDivElement | null>(null);
   let fontSizeMenuPosition = $state({ top: 0, left: 0, ready: false });
+  let imageInput = $state<HTMLInputElement | null>(null);
+  let selectedFontFamily = $state('');
+  let fontFamilyMenuOpen = $state(false);
+  let fontFamilyTriggerElement = $state<HTMLButtonElement | null>(null);
+  let fontFamilyMenuElement = $state<HTMLDivElement | null>(null);
+  let fontFamilyMenuPosition = $state({ top: 0, left: 0, ready: false });
+  const FONT_FAMILIES = [
+    { label: 'Automatic', value: '' },
+    { label: 'Muse Sans', value: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
+    { label: 'Inter', value: 'Inter, "Segoe UI", sans-serif' },
+    { label: 'Arial', value: 'Arial, sans-serif' },
+    { label: 'Georgia', value: 'Georgia, serif' },
+    { label: 'Times New Roman', value: '"Times New Roman", serif' },
+    { label: 'Courier New', value: '"Courier New", monospace' },
+  ];
+  let selectedFontLabel = $derived(FONT_FAMILIES.find((font) => font.value === selectedFontFamily)?.label || 'Automatic');
   const FONT_SIZE_PRESETS = [
     { label: 'Tiny', size: '11px' },
     { label: 'Small', size: '12px' },
@@ -91,23 +114,51 @@
   });
 
   $effect(() => {
-    if (!blockMenuOpen || !blockHandleElement) {
+    if (!blockMenuOpen || !blockHandleElement || !scrollContainer) {
       if (blockMenuPosition.ready) blockMenuPosition = { ...blockMenuPosition, ready: false };
       return;
     }
     const frame = requestAnimationFrame(() => {
-      if (!blockHandleElement || !blockMenuElement) return;
+      if (!blockHandleElement || !blockMenuElement || !scrollContainer) return;
       const anchor = blockHandleElement.getBoundingClientRect();
       const menu = blockMenuElement.getBoundingClientRect();
+      const container = scrollContainer.getBoundingClientRect();
       const margin = 10;
       const gap = 6;
       let left = anchor.left;
       let top = anchor.bottom + gap;
       if (left + menu.width > window.innerWidth - margin) left = window.innerWidth - menu.width - margin;
       if (top + menu.height > window.innerHeight - margin) top = anchor.top - menu.height - gap;
+      const viewportLeft = Math.max(margin, Math.min(left, window.innerWidth - menu.width - margin));
+      const viewportTop = Math.max(margin, Math.min(top, window.innerHeight - menu.height - margin));
       blockMenuPosition = {
-        top: Math.max(margin, Math.min(top, window.innerHeight - menu.height - margin)) - anchor.top,
-        left: Math.max(margin, Math.min(left, window.innerWidth - menu.width - margin)) - anchor.left,
+        top: viewportTop - container.top + scrollContainer.scrollTop,
+        left: viewportLeft - container.left + scrollContainer.scrollLeft,
+        ready: true,
+      };
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  $effect(() => {
+    if (!fontFamilyMenuOpen || !fontFamilyTriggerElement) {
+      if (fontFamilyMenuPosition.ready) fontFamilyMenuPosition = { ...fontFamilyMenuPosition, ready: false };
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      if (!fontFamilyTriggerElement || !fontFamilyMenuElement) return;
+      const anchor = fontFamilyTriggerElement.getBoundingClientRect();
+      const menu = fontFamilyMenuElement.getBoundingClientRect();
+      const currentPosition = untrack(() => fontFamilyMenuPosition);
+      const containingOffsetLeft = menu.left - currentPosition.left;
+      const containingOffsetTop = menu.top - currentPosition.top;
+      const margin = 10;
+      let left = Math.max(margin, Math.min(anchor.left, window.innerWidth - menu.width - margin));
+      let top = anchor.bottom + 7;
+      if (top + menu.height > window.innerHeight - margin) top = anchor.top - menu.height - 7;
+      fontFamilyMenuPosition = {
+        top: top - containingOffsetTop,
+        left: left - containingOffsetLeft,
         ready: true,
       };
     });
@@ -164,6 +215,50 @@
     editor.chain().focus().unsetFontSize().run();
   }
 
+  function applyFontFamily(family: string) {
+    if (!editor) return;
+    selectedFontFamily = family;
+    fontFamilyMenuOpen = false;
+    if (family) editor.chain().focus().setFontFamily(family).run();
+    else editor.chain().focus().unsetFontFamily().run();
+  }
+
+  function syncSelectedFontFamily() {
+    if (!editor) return;
+    selectedFontFamily = editor.getAttributes('fontFamily')?.family || '';
+  }
+
+  function readImage(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (!file.type.startsWith('image/')) return reject(new Error('Please choose an image file.'));
+      if (file.size > 12 * 1024 * 1024) return reject(new Error('Image must be smaller than 12 MB.'));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read this image.'));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function insertImageFile(file: File) {
+    if (!editor) return;
+    try {
+      const src = await readImage(file);
+      editor.chain().focus().insertContent({
+        type: 'image',
+        attrs: { src, alt: file.name, title: file.name },
+      }).run();
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
+  async function handleImageInput(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) await insertImageFile(file);
+  }
+
   function increaseFontSize() {
     if (!editor) return;
     const current = parseInt(getCurrentFontSize(), 10) || 14;
@@ -182,6 +277,14 @@
   }
 
   function updateBlockHandlePosition() {
+    if (blockHandleFrame) return;
+    blockHandleFrame = requestAnimationFrame(() => {
+      blockHandleFrame = 0;
+      updateBlockHandlePositionNow();
+    });
+  }
+
+  function updateBlockHandlePositionNow() {
     if (!editor || !editor.view || !scrollContainer || page.isLocked) {
       blockHandleVisible = false;
       return;
@@ -214,6 +317,13 @@
     blockHandleVisible = true;
   }
 
+  function emitHistoryState(activeEditor: Editor) {
+    const next = { undo: activeEditor.can().undo(), redo: activeEditor.can().redo() };
+    if (next.undo === lastHistoryState.undo && next.redo === lastHistoryState.redo) return;
+    lastHistoryState = next;
+    onHistoryChange(next.undo, next.redo);
+  }
+
   function toggleFontSizeMenu() {
     if (!fontSizeMenuOpen) {
       fontSizeMenuPosition = { top: 0, left: 0, ready: false };
@@ -239,53 +349,335 @@
       return false;
     }
 
-    // Clamp X to ensure posAtCoords finds the line at clientY
-    const clampedX = Math.max(domRect.left + 4, Math.min(clientX, domRect.right - 12));
-    const hit = view.posAtCoords({ left: clampedX, top: clientY });
-    if (!hit || hit.pos === null) return false;
-
     const doc = view.state.doc;
-    const pos = Math.min(hit.pos, doc.content.size);
-    const resolvedPos = doc.resolve(pos);
+    const target = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const textBlockSelector = 'p,h1,h2,h3,blockquote,pre';
+    let textBlock = target?.closest<HTMLElement>(textBlockSelector) || null;
+    if (!textBlock || !view.dom.contains(textBlock)) {
+      const candidates = [...view.dom.querySelectorAll<HTMLElement>(textBlockSelector)];
+      textBlock = candidates.find((element) => {
+        const rect = element.getBoundingClientRect();
+        return clientY >= rect.top && clientY <= rect.bottom;
+      }) || null;
+    }
+    if (!textBlock) return false;
 
-    if (!resolvedPos.parent || !resolvedPos.parent.isTextblock) {
+    let blockStart: number;
+    let blockEnd: number;
+    try {
+      blockStart = Math.max(0, view.posAtDOM(textBlock, 0));
+      blockEnd = Math.min(doc.content.size, view.posAtDOM(textBlock, textBlock.childNodes.length));
+    } catch {
       return false;
     }
+    if (blockEnd < blockStart) [blockStart, blockEnd] = [blockEnd, blockStart];
 
-    const blockStart = resolvedPos.start(resolvedPos.depth);
-    const blockEnd = resolvedPos.end(resolvedPos.depth);
-
-    if (blockStart === blockEnd) {
-      const tr = view.state.tr.setSelection(TextSelection.create(doc, blockEnd));
+    if (blockStart === blockEnd || (textBlock.textContent || '').trim().length === 0) {
+      const safePos = Math.min(blockEnd, Math.max(blockStart, view.posAtDOM(textBlock, 0)));
+      const tr = view.state.tr.setSelection(Selection.near(doc.resolve(safePos), 1));
       view.dispatch(tr.scrollIntoView());
       view.focus();
       setTimeout(updateBlockHandlePosition, 0);
       return true;
     }
 
-    const baseCoords = view.coordsAtPos(pos);
-    const lineTop = baseCoords.top;
-    const lineBottom = baseCoords.bottom;
-    const halfLineHeight = (lineBottom - lineTop) * 0.5;
-
-    // Walk forward to find visual line end (either wrapping point or block end)
-    let endOfVisualLine = pos;
-    while (endOfVisualLine < blockEnd) {
-      const nextCoords = view.coordsAtPos(endOfVisualLine + 1);
-      if (nextCoords.top > lineTop + halfLineHeight) {
-        break;
+    // Locate the visual line under the pointer independently of horizontal
+    // whitespace, then keep the greatest document position on that line.
+    let endOfVisualLine = -1;
+    let startOfVisualLine = -1;
+    let lineRight = -Infinity;
+    let lineLeft = Infinity;
+    for (let position = blockStart; position <= blockEnd; position++) {
+      const coords = view.coordsAtPos(position);
+      const tolerance = Math.max(2, (coords.bottom - coords.top) * 0.25);
+      if (clientY >= coords.top - tolerance && clientY <= coords.bottom + tolerance) {
+        if (startOfVisualLine < 0 || position < startOfVisualLine) startOfVisualLine = position;
+        if (position > endOfVisualLine) endOfVisualLine = position;
+        lineLeft = Math.min(lineLeft, coords.left, coords.right);
+        lineRight = Math.max(lineRight, coords.right, coords.left);
       }
-      endOfVisualLine++;
+    }
+    if (endOfVisualLine < 0) {
+      const tr = view.state.tr.setSelection(TextSelection.create(doc, blockStart));
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+      setTimeout(updateBlockHandlePosition, 0);
+      return true;
     }
 
-    const lineEndCoords = view.coordsAtPos(endOfVisualLine);
+    // If clicked to the left of text on this line (e.g. in indent, bullet or numbering padding)
+    if (clientX <= lineLeft + 4 && startOfVisualLine >= 0) {
+      const tr = view.state.tr.setSelection(TextSelection.create(doc, startOfVisualLine));
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+      setTimeout(updateBlockHandlePosition, 0);
+      return true;
+    }
 
     // If clicked to the right of text on this line
-    if (clientX >= lineEndCoords.left - 4) {
+    if (clientX >= lineRight - 4) {
       const tr = view.state.tr.setSelection(TextSelection.create(doc, endOfVisualLine));
       view.dispatch(tr.scrollIntoView());
       view.focus();
       setTimeout(updateBlockHandlePosition, 0);
+      return true;
+    }
+
+    return false;
+  }
+
+  function currentLineKind(): IndependentLineKind | null {
+    if (!editor) return null;
+    const attrs = editor.getAttributes('paragraph');
+    return (attrs?.lineKind as IndependentLineKind) || null;
+  }
+
+  function isLineKind(kind: 'bullet' | 'ordered' | 'task') {
+    if (!editor) return false;
+    return editor.getAttributes('paragraph')?.lineKind === kind;
+  }
+
+  function parseOrderedPrefix(text: string): { startNum: number; forcedIndent?: number } | null {
+    const digitMatch = text.match(/^(\d+)[\.\)]$/);
+    if (digitMatch) {
+      return { startNum: parseInt(digitMatch[1], 10) };
+    }
+    const letterMatch = text.match(/^([a-zA-Z])[\.\)]$/);
+    if (letterMatch) {
+      const code = letterMatch[1].toLowerCase().charCodeAt(0) - 96;
+      if (code >= 1 && code <= 26) {
+        return { startNum: code, forcedIndent: 1 };
+      }
+    }
+    const romanMatch = text.match(/^(i|ii|iii|iv|v|vi|vii|viii|ix|x)[\.\)]$/i);
+    if (romanMatch) {
+      const romanMap: Record<string, number> = {
+        i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10
+      };
+      const num = romanMap[romanMatch[1].toLowerCase()];
+      if (num) {
+        return { startNum: num, forcedIndent: 2 };
+      }
+    }
+    return null;
+  }
+
+  function setLineKind(kind: 'bullet' | 'ordered' | 'task', startNum?: number, targetIndent?: number) {
+    if (!editor || !editor.view) return;
+    const { state, view } = editor;
+    const { selection } = state;
+    const selFrom = selection.$from;
+    const depth = selFrom.depth;
+    if (depth < 1) return;
+    const startPos = selFrom.before(depth);
+    const currentBlock = selFrom.parent;
+    const current = currentBlock.attrs || {};
+    const currentPos = selection.from;
+    const indent = targetIndent !== undefined ? targetIndent : (current.lineIndent || 0);
+
+    if (current.lineKind === kind && !startNum) {
+      let tr = state.tr.setNodeMarkup(startPos, undefined, {
+        ...current,
+        lineKind: null,
+        lineNumber: null,
+        lineMarkerText: null,
+        lineStart: null,
+        lineChecked: false,
+      });
+      tr = tr.setSelection(TextSelection.create(tr.doc, Math.min(currentPos, tr.doc.content.size)));
+      view.dispatch(tr);
+      view.focus();
+    } else {
+      let tr = state.tr.setNodeMarkup(startPos, undefined, {
+        ...current,
+        lineKind: kind,
+        lineIndent: indent,
+        lineMarkerless: false,
+        lineNumber: startNum ?? null,
+        lineStart: startNum !== undefined ? startNum : null,
+        lineChecked: false,
+      });
+      tr = tr.setSelection(TextSelection.create(tr.doc, Math.min(currentPos, tr.doc.content.size)));
+      view.dispatch(tr);
+      view.focus();
+    }
+    setTimeout(updateBlockHandlePosition, 0);
+  }
+
+  function changeLineIndent(outdent: boolean): boolean {
+    if (!editor) return false;
+    const current = editor.getAttributes('paragraph');
+    const currentIndent = Number(current?.lineIndent || 0);
+    const nextIndent = outdent ? Math.max(0, currentIndent - 1) : Math.min(8, currentIndent + 1);
+    return editor.chain().focus().updateAttributes('paragraph', { lineIndent: nextIndent }).run();
+  }
+
+  function handleEditorEnter(): boolean {
+    if (!editor || !editor.view) return false;
+    const { state } = editor;
+    const { selection } = state;
+    if (!selection.empty) return false;
+
+    const selFrom = selection.$from;
+    const currentBlock = selFrom.parent;
+    const lineKind = currentBlock.attrs?.lineKind as IndependentLineKind | null;
+
+    if (lineKind) {
+      // Nếu dòng danh sách rỗng -> Enter sẽ thoát khỏi danh sách thành paragraph thường
+      if (currentBlock.textContent.length === 0) {
+        editor.chain().focus().updateAttributes('paragraph', {
+          lineKind: null,
+          lineIndent: 0,
+          lineMarkerless: false,
+          lineNumber: null,
+          lineStart: null,
+          lineChecked: false,
+        }).run();
+        return true;
+      }
+
+      // Enter kế thừa định dạng (lineKind, lineIndent) cho dòng mới, nhưng là dòng ĐỘC LẬP
+      const inherited = {
+        lineKind: lineKind,
+        lineIndent: Number(currentBlock.attrs?.lineIndent || 0),
+        lineMarkerless: false,
+        lineNumber: null,
+        lineStart: null,
+        lineChecked: false,
+      };
+      return editor.chain().focus().splitBlock().updateAttributes('paragraph', inherited).run();
+    }
+
+    return false;
+  }
+
+  function isScriptMarkActive(name: 'inlineSubscript' | 'inlineSuperscript', activeEditor: Editor | null = editor): boolean {
+    if (!activeEditor) return false;
+    const markType = activeEditor.state.schema.marks[name];
+    if (!markType) return false;
+    const marks = activeEditor.state.storedMarks || activeEditor.state.selection.$from.marks();
+    return Boolean(markType.isInSet(marks));
+  }
+
+  function handleScriptInput(view: Editor['view'], from: number, to: number, text: string): boolean {
+    if (text !== '_' && text !== '^') return false;
+    const { state } = view;
+    const markName = text === '_' ? 'inlineSubscript' : 'inlineSuperscript';
+    const otherName = text === '_' ? 'inlineSuperscript' : 'inlineSubscript';
+    const markType = state.schema.marks[markName];
+    const otherType = state.schema.marks[otherName];
+    if (!markType) return false;
+
+    const escaped = from > 1 && state.doc.textBetween(from - 1, from, '', '') === '\\';
+    if (escaped) {
+      // Replace the typed escape pair with one literal, unformatted symbol.
+      const insertAt = from - 1;
+      let tr = state.tr.delete(insertAt, to);
+      tr = tr.insert(insertAt, state.schema.text(text));
+      tr = tr.setSelection(TextSelection.create(tr.doc, insertAt + 1)).removeStoredMark(markType);
+      if (otherType) tr = tr.removeStoredMark(otherType);
+      view.dispatch(tr);
+      return true;
+    }
+
+    const marks = state.storedMarks || state.selection.$from.marks();
+    const active = Boolean(markType.isInSet(marks));
+    let tr = state.tr.delete(from, to);
+    if (active) tr = tr.removeStoredMark(markType);
+    else {
+      if (otherType) tr = tr.removeStoredMark(otherType);
+      tr = tr.addStoredMark(markType.create());
+    }
+    view.dispatch(tr);
+    return true;
+  }
+
+  function handleEditorBackspace(): boolean {
+    if (!editor || !editor.view) return false;
+    const { state } = editor;
+    const { selection } = state;
+
+    if (!selection.empty) return false;
+
+    const selFrom = selection.$from;
+    // Chỉ can thiệp khi con trỏ ở ĐẦU block (parentOffset === 0)
+    if (selFrom.parentOffset !== 0) return false;
+
+    const depth = selFrom.depth;
+    if (depth < 1) return false;
+
+    const currentBlock = selFrom.parent;
+    const startPos = selFrom.before(depth);
+    const isEmpty = currentBlock.textContent.length === 0;
+    const lineKind = currentBlock.attrs?.lineKind as IndependentLineKind | null;
+
+    // 1. Dòng có định dạng bullet / ordered / task:
+    if (lineKind) {
+      // Xóa marker nhưng giữ nguyên loại danh sách, khoảng cách và indent.
+      // Nhờ vậy caret không nhảy sang cấp cha; khi gõ marker mới,
+      // các dòng ordered cùng cấp phía sau sẽ được đánh số lại.
+      const targetPos = startPos + 1;
+      let tr = state.tr.setNodeMarkup(startPos, undefined, {
+        ...currentBlock.attrs,
+        lineKind: null,
+        lineIndent: 0,
+        lineMarkerless: false,
+        lineNumber: null,
+        lineMarkerText: null,
+        lineStart: null,
+        lineChecked: false,
+      });
+      tr = tr.setSelection(TextSelection.create(tr.doc, Math.min(targetPos, tr.doc.content.size)));
+      editor.view.dispatch(tr);
+      editor.view.focus();
+      setTimeout(updateBlockHandlePosition, 0);
+      return true;
+    }
+
+    // 2. Block đầu tiên của tài liệu (startPos === 0)
+    if (startPos <= 0) {
+      if (currentBlock.type.name !== 'paragraph') {
+        editor.chain().focus().setParagraph().run();
+        return true;
+      }
+      return false;
+    }
+
+    // 3. Dòng hiện tại RỖNG (không có marker, text rỗng) -> Xóa dòng rỗng và nhảy con trỏ về CUỐI DÒNG TRÊN
+    if (isEmpty) {
+      const prevPos = Math.max(0, startPos - 1);
+      let tr = state.tr.delete(startPos, startPos + currentBlock.nodeSize);
+      const targetSelection = Selection.near(tr.doc.resolve(Math.min(prevPos, tr.doc.content.size)), -1);
+      tr = tr.setSelection(targetSelection).scrollIntoView();
+      editor.view.dispatch(tr);
+      editor.view.focus();
+      setTimeout(() => {
+        if (editor && !editor.isDestroyed) {
+          editor.view.focus();
+          updateBlockHandlePosition();
+        }
+      }, 0);
+      return true;
+    }
+
+    // 4. Heading hoặc blockquote -> Chuyển thành paragraph thường
+    if (currentBlock.type.name === 'heading') {
+      editor.chain().focus().setParagraph().run();
+      return true;
+    }
+    if (currentBlock.type.name === 'blockquote') {
+      editor.chain().focus().toggleBlockquote().run();
+      return true;
+    }
+
+    // 5. Dòng thường có chữ ở đầu dòng -> Nối vào dòng trên an toàn bằng joinBackward chuẩn ProseMirror
+    if (joinBackward(editor.state, editor.view.dispatch, editor.view)) {
+      setTimeout(() => {
+        if (editor && !editor.isDestroyed) {
+          editor.view.focus();
+          updateBlockHandlePosition();
+        }
+      }, 0);
       return true;
     }
 
@@ -297,67 +689,163 @@
     if (!blockMenuOpen) {
       blockMenuPosition = { top: 0, left: 0, ready: false };
       fontSizeMenuOpen = false;
+      blockMenuTargetPos = editor ? semanticBlockAt(editor.state.selection.$from)?.position ?? null : null;
     }
     blockMenuOpen = !blockMenuOpen;
   }
 
+  function targetBlockForMenu() {
+    if (!editor) return null;
+    if (blockMenuTargetPos !== null) {
+      const node = editor.state.doc.nodeAt(blockMenuTargetPos);
+      if (node?.isBlock) return { position: blockMenuTargetPos, node, depth: 1 };
+    }
+    return semanticBlockAt(editor.state.selection.$from);
+  }
+
+  function restoreBlockMenuSelection() {
+    if (!editor) return null;
+    const block = targetBlockForMenu();
+    if (!block) return null;
+    const positionInside = Math.min(block.position + 1, editor.state.doc.content.size);
+    const selection = Selection.near(editor.state.doc.resolve(positionInside), 1);
+    editor.view.dispatch(editor.state.tr.setSelection(selection));
+    return block;
+  }
+
+  function showBlockMenuAt(event: MouseEvent): boolean {
+    if (!editor || !scrollContainer || page.isLocked) return false;
+    const coordinates = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+    if (!coordinates) return false;
+    const resolved = editor.state.doc.resolve(Math.min(coordinates.pos, editor.state.doc.content.size));
+    const block = semanticBlockAt(resolved);
+    if (!block) return false;
+
+    // Keep an explicit block target. Clicking a menu item moves DOM focus away
+    // from ProseMirror, so relying on the live selection can act on another block.
+    blockMenuTargetPos = block.position;
+    const positionInside = Math.min(block.position + 1, editor.state.doc.content.size);
+    editor.view.dispatch(editor.state.tr.setSelection(Selection.near(editor.state.doc.resolve(positionInside), 1)));
+
+    const container = scrollContainer.getBoundingClientRect();
+    const handleWidth = 27;
+    blockHandlePosition = {
+      top: event.clientY - container.top + scrollContainer.scrollTop - 11,
+      left: Math.max(8, Math.min(event.clientX - container.left + scrollContainer.scrollLeft - handleWidth / 2, container.width - handleWidth - 8)),
+    };
+    blockHandleVisible = true;
+    blockMenuPosition = { top: 0, left: 0, ready: false };
+    fontSizeMenuOpen = false;
+    slashMenuOpen = false;
+    blockMenuOpen = true;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    return true;
+  }
+
   function turnBlockInto(type: string) {
     if (!editor) return;
+    if (!restoreBlockMenuSelection()) return;
     blockMenuOpen = false;
-    if (type === 'paragraph') editor.chain().focus().setParagraph().run();
+    if (type === 'paragraph') editor.chain().focus().setParagraph().updateAttributes('paragraph', { lineKind: null, lineIndent: 0, lineNumber: null, lineStart: null, lineChecked: false }).run();
     else if (type === 'heading-1') editor.chain().focus().toggleHeading({ level: 1 }).run();
     else if (type === 'heading-2') editor.chain().focus().toggleHeading({ level: 2 }).run();
     else if (type === 'heading-3') editor.chain().focus().toggleHeading({ level: 3 }).run();
-    else if (type === 'bulletList') editor.chain().focus().toggleBulletList().run();
-    else if (type === 'orderedList') editor.chain().focus().toggleOrderedList().run();
-    else if (type === 'taskList') editor.chain().focus().toggleTaskList().run();
+    else if (type === 'bulletList') setLineKind('bullet');
+    else if (type === 'orderedList') setLineKind('ordered');
+    else if (type === 'taskList') setLineKind('task');
     else if (type === 'blockquote') editor.chain().focus().toggleBlockquote().run();
     else if (type === 'codeBlock') editor.chain().focus().toggleCodeBlock().run();
   }
 
+  function semanticBlockAt(resolved: ReturnType<Editor['state']['doc']['resolve']>) {
+    if (resolved.depth > 0) return { position: resolved.before(1), node: resolved.node(1), depth: 1 };
+    if (resolved.nodeAfter?.isBlock) return { position: resolved.pos, node: resolved.nodeAfter, depth: 1 };
+    if (resolved.nodeBefore?.isBlock) {
+      return { position: resolved.pos - resolved.nodeBefore.nodeSize, node: resolved.nodeBefore, depth: 1 };
+    }
+    return null;
+  }
+
+  function askAIAboutCurrentBlock() {
+    const block = targetBlockForMenu();
+    if (block?.node.textContent.trim()) selectedText = block.node.textContent;
+    blockMenuOpen = false;
+    blockMenuTargetPos = null;
+    handleTriggerAI();
+  }
+
   function duplicateCurrentBlock() {
     if (!editor) return;
+    const block = targetBlockForMenu();
+    if (!block) return;
     blockMenuOpen = false;
-    const { selection } = editor.state;
-    const resolved = selection.$from;
-    const startPos = resolved.depth > 0 ? resolved.before(1) : 0;
-    const node = editor.state.doc.nodeAt(startPos);
-    if (!node) return;
-    const endPos = startPos + node.nodeSize;
-    editor.chain().focus().insertContentAt(endPos, node.toJSON()).run();
+    const insertAt = block.position + block.node.nodeSize;
+    const duplicate = block.node.copy(block.node.content);
+    let tr = editor.state.tr.insert(insertAt, duplicate);
+    tr = tr.setSelection(Selection.near(tr.doc.resolve(Math.min(insertAt + 1, tr.doc.content.size)), 1)).scrollIntoView();
+    editor.view.dispatch(tr);
+    editor.view.focus();
+    blockMenuTargetPos = null;
   }
 
   function deleteCurrentBlock() {
     if (!editor) return;
+    const block = targetBlockForMenu();
+    if (!block) return;
     blockMenuOpen = false;
-    const { selection } = editor.state;
-    const resolved = selection.$from;
-    const startPos = resolved.depth > 0 ? resolved.before(1) : 0;
-    const node = editor.state.doc.nodeAt(startPos);
-    if (!node) return;
-    editor.chain().focus().deleteRange({ from: startPos, to: startPos + node.nodeSize }).run();
+    const prevBlockEndPos = block.position > 0 ? block.position - 1 : 0;
+    let tr = editor.state.tr.delete(block.position, block.position + block.node.nodeSize);
+    const targetPos = Math.max(0, Math.min(prevBlockEndPos, tr.doc.content.size));
+    const targetSelection = Selection.near(tr.doc.resolve(targetPos), -1);
+    tr = tr.setSelection(targetSelection).scrollIntoView();
+    editor.view.dispatch(tr);
+    editor.view.focus();
+    blockMenuTargetPos = null;
+    setTimeout(() => {
+      if (editor && !editor.isDestroyed) {
+        editor.view.focus();
+        updateBlockHandlePosition();
+      }
+    }, 0);
   }
 
   function copyCurrentBlockText() {
     if (!editor) return;
+    const block = targetBlockForMenu();
+    if (!block) return;
     blockMenuOpen = false;
-    const { selection } = editor.state;
-    const resolved = selection.$from;
-    const startPos = resolved.depth > 0 ? resolved.before(1) : 0;
-    const node = editor.state.doc.nodeAt(startPos);
-    if (!node) return;
-    void navigator.clipboard?.writeText(node.textContent || '');
+    void navigator.clipboard?.writeText(block.node.textContent || '');
+    blockMenuTargetPos = null;
   }
 
   function insertBlockBelow() {
     if (!editor) return;
+    const block = targetBlockForMenu();
+    if (!block) return;
     blockMenuOpen = false;
-    const { selection } = editor.state;
-    const resolved = selection.$from;
-    const startPos = resolved.depth > 0 ? resolved.before(1) : 0;
-    const node = editor.state.doc.nodeAt(startPos);
-    const endPos = node ? startPos + node.nodeSize : selection.to;
-    editor.chain().focus().insertContentAt(endPos, { type: 'paragraph' }).run();
+    const endPos = block.position + block.node.nodeSize;
+    const paragraphType = editor.state.schema.nodes.paragraph;
+    if (!paragraphType) return;
+    const attrs = block.node.attrs?.lineKind ? {
+      lineKind: block.node.attrs.lineKind,
+      lineIndent: block.node.attrs.lineIndent || 0,
+      lineChecked: false,
+    } : undefined;
+    const paragraph = paragraphType.createAndFill(attrs);
+    if (!paragraph) return;
+    let tr = editor.state.tr.insert(endPos, paragraph);
+    const cursorPos = Math.min(endPos + 1, tr.doc.content.size);
+    tr = tr.setSelection(TextSelection.create(tr.doc, cursorPos)).scrollIntoView();
+    editor.view.dispatch(tr);
+    editor.view.focus();
+    blockMenuTargetPos = null;
+  }
+
+  function handleEditorScroll() {
+    if (blockMenuOpen) blockMenuOpen = false;
+    updateBlockHandlePosition();
   }
 
   function openBlockMenu() {
@@ -388,6 +876,47 @@
   let cancelGhostStream: (() => void) | null = null;
   let ghostContext = '';
   let editorUpdateTimer: any = null;
+  let pendingEditorHtml: string | null = null;
+  let blockHandleFrame = 0;
+  let lastHistoryState = { undo: false, redo: false };
+
+  function sanitizeEditorContent(content: string) {
+    if (!content) return content;
+    const root = document.createElement('div');
+    root.innerHTML = content;
+    if (content.includes('Drag to moveCropCaption')) {
+      const legacyControls = new Set(['Drag to moveCropCaption', 'ZoomHorizontalVerticalDone', 'Remove']);
+      root.querySelectorAll('img').forEach((image) => {
+        let sibling = image.nextElementSibling;
+        while (sibling?.tagName === 'P' && legacyControls.has((sibling.textContent || '').trim())) {
+          const next = sibling.nextElementSibling;
+          sibling.remove();
+          sibling = next;
+        }
+      });
+    }
+    return normalizeIndependentEditorContent(root.innerHTML);
+  }
+
+  let lastLoadedPageId: string | null = null;
+  let lastEmittedHtml: string | null = null;
+
+  function flushEditorContent() {
+    if (!editor || page.pageType === 'database') return;
+    if (editorUpdateTimer) clearTimeout(editorUpdateTimer);
+    editorUpdateTimer = null;
+    const currentHtml = pendingEditorHtml ?? sanitizeEditorContent(editor.getHTML());
+    pendingEditorHtml = null;
+    lastEmittedHtml = currentHtml;
+    rememberLocalHtml(currentHtml);
+    onUpdatePage({ id: page.id, content: currentHtml, updatedAt: Date.now() });
+  }
+  let recentLocalHtml: string[] = [];
+
+  function rememberLocalHtml(html: string) {
+    if (recentLocalHtml[recentLocalHtml.length - 1] === html) return;
+    recentLocalHtml = [...recentLocalHtml.slice(-31), html];
+  }
 
   $effect(() => {
     if (page) {
@@ -398,9 +927,33 @@
   // Watch page content change or page switch
   $effect(() => {
     if (editor && page && page.pageType !== 'database') {
-      const currentHtml = editor.getHTML();
-      if (page.content !== undefined && page.content !== currentHtml) {
-        editor.commands.setContent(page.content || '');
+      const safeContent = sanitizeEditorContent(page.content || '');
+      if (page.id !== lastLoadedPageId) {
+        lastLoadedPageId = page.id;
+        lastEmittedHtml = safeContent;
+        recentLocalHtml = [safeContent];
+        editor.commands.setContent(safeContent);
+        editor.setEditable(!page.isLocked);
+        return;
+      }
+      // Parent persistence can echo an older debounced local revision after the
+      // user has already typed more. Never feed those known local snapshots back
+      // through setContent(), because that resets the live ProseMirror selection.
+      if (recentLocalHtml.includes(safeContent)) {
+        editor.setEditable(!page.isLocked);
+        return;
+      }
+      if (page.content !== undefined && safeContent !== lastEmittedHtml && safeContent !== editor.getHTML()) {
+        // Never replace the live ProseMirror document while the user is typing.
+        // Persistence/native hydration can echo a differently-normalized or
+        // older snapshot; setContent() would reset the selection and make the
+        // caret jump to another position or paragraph without an Enter press.
+        if (editor.isFocused || editor.view.composing || pendingEditorHtml !== null) {
+          editor.setEditable(!page.isLocked);
+          return;
+        }
+        lastEmittedHtml = safeContent;
+        editor.commands.setContent(safeContent);
       }
       editor.setEditable(!page.isLocked);
     }
@@ -414,7 +967,8 @@
     ghostSuggestion = '';
   }
 
-  function contextBeforeCursor(activeEditor: Editor) {
+  function contextBeforeCursor(activeEditor: Editor | null | undefined) {
+    if (!activeEditor) return '';
     const { from } = activeEditor.state.selection;
     return activeEditor.state.doc.textBetween(Math.max(1, from - 3600), from, '\n\n').trim();
   }
@@ -459,24 +1013,23 @@
       if (!editor) return;
       if (command === 'undo') editor.chain().focus().undo().run();
       else editor.chain().focus().redo().run();
-      onHistoryChange(editor.can().undo(), editor.can().redo());
+      emitHistoryState(editor);
     };
-    const handleGlobalScroll = () => {
-      updateBlockHandlePosition();
-    };
+    const flushForPersistence = () => flushEditorContent();
     window.addEventListener('muse:editor-command', runHistoryCommand);
-    window.addEventListener('resize', handleGlobalScroll);
-    window.addEventListener('scroll', handleGlobalScroll, true);
+    window.addEventListener('muse:flush-editor', flushForPersistence);
+    window.addEventListener('resize', updateBlockHandlePosition);
     return () => {
       window.removeEventListener('muse:editor-command', runHistoryCommand);
-      window.removeEventListener('resize', handleGlobalScroll);
-      window.removeEventListener('scroll', handleGlobalScroll, true);
+      window.removeEventListener('muse:flush-editor', flushForPersistence);
+      window.removeEventListener('resize', updateBlockHandlePosition);
     };
   });
 
   onDestroy(() => {
     if (inlineAITimer) clearTimeout(inlineAITimer);
-    if (editorUpdateTimer) clearTimeout(editorUpdateTimer);
+    flushEditorContent();
+    if (blockHandleFrame) cancelAnimationFrame(blockHandleFrame);
     clearGhostSuggestion();
     editor?.destroy();
   });
@@ -485,6 +1038,11 @@
     if (!editorElement) return;
     editor?.destroy();
 
+    const initialContent = sanitizeEditorContent(page.content || '');
+    lastLoadedPageId = page.id;
+    lastEmittedHtml = initialContent;
+    recentLocalHtml = [initialContent];
+
     editor = new Editor({
       element: editorElement,
       extensions: [
@@ -492,23 +1050,35 @@
           heading: {
             levels: [1, 2, 3],
           },
+          bulletList: false,
+          orderedList: false,
+          listItem: false,
         }),
-        TaskList,
-        TaskItem.configure({
-          nested: true,
-        }),
+        IndependentLine,
         Placeholder.configure({
           placeholder: "Type '/' for blocks, or select text to ask Muse AI…",
         }),
         FontSize,
+        FontFamily,
+        StructuredBlockIdentity,
+        EditorImage,
+        MathEquation,
+        InlineMathEquation,
+        InlineSubscript,
+        InlineSuperscript,
       ],
-      content: page.content || '',
+      content: initialContent,
       editable: !page.isLocked,
       editorProps: {
         attributes: {
           class: 'focus:outline-none min-h-[400px] text-neutral-100 text-sm leading-relaxed',
         },
+        handleDOMEvents: {
+          contextmenu: (_view, event) => showBlockMenuAt(event),
+        },
+        handleTextInput: (view, from, to, text) => handleScriptInput(view, from, to, text),
         handleKeyDown: (view, event) => {
+          if (event.isComposing || view.composing) return false;
           if (event.key === 'Tab' && ghostSuggestion) {
             event.preventDefault();
             const suggestion = ghostSuggestion;
@@ -520,17 +1090,61 @@
             clearGhostSuggestion();
             return true;
           }
+          const scriptActive = isScriptMarkActive('inlineSubscript') || isScriptMarkActive('inlineSuperscript');
+          if (event.key === ' ' && scriptActive) {
+            event.preventDefault();
+            let tr = view.state.tr.removeStoredMark(view.state.schema.marks.inlineSubscript);
+            tr = tr.removeStoredMark(view.state.schema.marks.inlineSuperscript).insertText(' ');
+            view.dispatch(tr);
+            return true;
+          }
+          if (event.key === 'Enter' && scriptActive) {
+            let tr = view.state.tr.removeStoredMark(view.state.schema.marks.inlineSubscript);
+            tr = tr.removeStoredMark(view.state.schema.marks.inlineSuperscript);
+            view.dispatch(tr);
+          }
+          if (event.key === 'Enter' && !event.shiftKey && handleEditorEnter()) {
+            event.preventDefault();
+            return true;
+          }
+          if (event.key === 'Backspace' && handleEditorBackspace()) {
+            event.preventDefault();
+            return true;
+          }
           if (event.key === 'Tab') {
-            const itemType = editor?.isActive('taskItem')
-              ? 'taskItem'
-              : editor?.isActive('listItem')
-              ? 'listItem'
-              : null;
-            if (itemType) {
-              event.preventDefault();
-              return event.shiftKey
-                ? editor!.chain().focus().liftListItem(itemType).run()
-                : editor!.chain().focus().sinkListItem(itemType).run();
+            if (editor?.isActive('codeBlock')) return false;
+            event.preventDefault();
+            return changeLineIndent(event.shiftKey);
+          }
+          if (event.key === ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            const { from } = view.state.selection;
+            const selFrom = view.state.selection.$from;
+            if (selFrom.parentOffset <= 8) {
+              const textBefore = selFrom.parent.textBetween(0, selFrom.parentOffset, '\n', '\n');
+              if (textBefore === '-' || textBefore === '*') {
+                event.preventDefault();
+                view.dispatch(view.state.tr.delete(from - 1, from));
+                setLineKind('bullet');
+                return true;
+              }
+              const orderedPrefix = parseOrderedPrefix(textBefore);
+              if (orderedPrefix) {
+                event.preventDefault();
+                const tr = view.state.tr.delete(from - textBefore.length, from);
+                view.dispatch(tr);
+                const currentIndent = Number(selFrom.parent.attrs?.lineIndent || 0);
+                const targetIndent = (orderedPrefix.forcedIndent !== undefined && currentIndent === 0)
+                  ? orderedPrefix.forcedIndent
+                  : currentIndent;
+                setLineKind('ordered', orderedPrefix.startNum, targetIndent);
+                return true;
+              }
+              if (textBefore === '[]') {
+                event.preventDefault();
+                view.dispatch(view.state.tr.delete(from - 2, from));
+                setLineKind('task');
+                return true;
+              }
             }
           }
           if (event.key === ']') {
@@ -540,7 +1154,7 @@
             if (textBeforeCursor === '[') {
               event.preventDefault();
               view.dispatch(view.state.tr.delete(from - 1, from));
-              setTimeout(() => editor?.chain().focus().toggleTaskList().run(), 0);
+              setTimeout(() => setLineKind('task'), 0);
               return true;
             }
           }
@@ -552,37 +1166,120 @@
           }
           return false;
         },
-        handleClick: (_view, _pos, event) => {
+        handleClick: (view, pos, event) => {
+          const target = event.target as HTMLElement | null;
+          const taskLine = target?.closest<HTMLParagraphElement>('p[data-line-kind="task"]');
+          if (taskLine && view.dom.contains(taskLine)) {
+            const rect = taskLine.getBoundingClientRect();
+            if (event.clientX <= rect.left + 44) {
+              const resolved = view.state.doc.resolve(pos);
+              for (let depth = resolved.depth; depth > 0; depth -= 1) {
+                const node = resolved.node(depth);
+                if (node.type.name !== 'paragraph') continue;
+                view.dispatch(view.state.tr.setNodeMarkup(resolved.before(depth), undefined, {
+                  ...node.attrs,
+                  lineChecked: !node.attrs.lineChecked,
+                }));
+                return true;
+              }
+            }
+          }
           if (jumpCursorToEndOfLineAtCoords(event.clientX, event.clientY)) {
             return true;
           }
           return false;
         },
         handleDrop: (view, event) => {
+          const image = Array.from(event.dataTransfer?.files || []).find((file) => file.type.startsWith('image/'));
+          if (image) {
+            event.preventDefault();
+            void insertImageFile(image);
+            return true;
+          }
           if (draggedBlockPos === null || !event.dataTransfer?.types.includes('application/x-muse-block')) return false;
           const coordinates = view.posAtCoords({ left: event.clientX, top: event.clientY });
           if (!coordinates) return true;
           const sourceNode = view.state.doc.nodeAt(draggedBlockPos);
           if (!sourceNode) return true;
           const resolved = view.state.doc.resolve(Math.min(coordinates.pos, view.state.doc.content.size));
-          const targetPos = resolved.depth > 0 ? resolved.before(1) : coordinates.pos;
+          const targetBlock = semanticBlockAt(resolved);
+          const targetPos = targetBlock?.position ?? coordinates.pos;
           if (targetPos === draggedBlockPos) return true;
+          if (targetPos > draggedBlockPos && targetPos < draggedBlockPos + sourceNode.nodeSize) return true;
           const transaction = view.state.tr.delete(draggedBlockPos, draggedBlockPos + sourceNode.nodeSize);
-          const insertPos = targetPos > draggedBlockPos ? Math.max(0, targetPos - sourceNode.nodeSize) : targetPos;
-          transaction.insert(Math.min(insertPos, transaction.doc.content.size), sourceNode);
+          const insertPos = transaction.mapping.map(targetPos, targetPos > draggedBlockPos ? -1 : 1);
+          const safeInsertPos = Math.min(insertPos, transaction.doc.content.size);
+          const insertResolved = transaction.doc.resolve(safeInsertPos);
+          if (!insertResolved.parent.canReplaceWith(insertResolved.index(), insertResolved.index(), sourceNode.type)) return true;
+          transaction.insert(safeInsertPos, sourceNode);
           view.dispatch(transaction.scrollIntoView());
           draggedBlockPos = null;
           return true;
         },
+        handlePaste: (view, event) => {
+          const image = Array.from(event.clipboardData?.files || []).find((file) => file.type.startsWith('image/'));
+          if (image) {
+            event.preventDefault();
+            void insertImageFile(image);
+            return true;
+          }
+
+          const clipboardHtml = stripClipboardFragmentMarkers(event.clipboardData?.getData('text/html') || '');
+          let plainText = stripClipboardFragmentMarkers(event.clipboardData?.getData('text/plain') || '');
+          if (!plainText && clipboardHtml) {
+            const clipboardRoot = document.createElement('div');
+            clipboardRoot.innerHTML = clipboardHtml;
+            plainText = clipboardRoot.innerText || clipboardRoot.textContent || '';
+          }
+
+          if (!plainText) return false;
+
+          const normalizedText = plainText.replace(/\r/g, '');
+          const isSingleLine = !normalizedText.replace(/\n+$/, '').includes('\n');
+          if (isSingleLine && view.state.selection.$from.parent.isTextblock) {
+            event.preventDefault();
+            const text = normalizedText.replace(/\n+$/, '');
+            view.dispatch(view.state.tr.insertText(text, view.state.selection.from, view.state.selection.to).scrollIntoView());
+            return true;
+          }
+
+          const parsedHtml = convertPlainTextToParagraphs(normalizedText);
+          if (parsedHtml) {
+            event.preventDefault();
+            const { state } = view;
+            const fromResolved = state.selection.$from;
+            const isEmptySelection = state.selection.empty;
+            const currentIsEmptyParagraph = isEmptySelection
+              && fromResolved.parent.isTextblock
+              && fromResolved.parent.content.size === 0;
+
+            if (currentIsEmptyParagraph) {
+              editor?.chain().focus().deleteRange({ from: fromResolved.before(), to: fromResolved.after() }).insertContent(parsedHtml).run();
+            } else {
+              editor?.chain().focus().insertContent(parsedHtml).run();
+            }
+            return true;
+          }
+          return false;
+        },
+        transformPastedHTML: (html) => sanitizeEditorContent(html),
       },
       onUpdate: ({ editor: activeEditor }) => {
+        // Persist and compare one canonical representation. Otherwise the parent
+        // echoes normalized HTML back into setContent(), which resets the caret
+        // (most visible after deleting the last character on a numbered line).
+        const currentHtml = sanitizeEditorContent(activeEditor.getHTML());
+        lastEmittedHtml = currentHtml;
+        rememberLocalHtml(currentHtml);
+        pendingEditorHtml = currentHtml;
         if (editorUpdateTimer) clearTimeout(editorUpdateTimer);
         editorUpdateTimer = setTimeout(() => {
-          onUpdatePage({ content: activeEditor.getHTML(), updatedAt: Date.now() });
+          onUpdatePage({ content: currentHtml, updatedAt: Date.now() });
+          pendingEditorHtml = null;
           editorUpdateTimer = null;
-        }, 90);
+        }, 250);
 
-        onHistoryChange(activeEditor.can().undo(), activeEditor.can().redo());
+        emitHistoryState(activeEditor);
         updateBlockHandlePosition();
 
         const selFrom = activeEditor.state.selection.$from;
@@ -604,6 +1301,7 @@
       onSelectionUpdate: ({ editor: activeEditor }) => {
         clearGhostSuggestion();
         updateBlockHandlePosition();
+        syncSelectedFontFamily();
         const { from, to } = activeEditor.state.selection;
 
         if (from !== to) {
@@ -626,12 +1324,10 @@
 
   function startBlockDrag(event: DragEvent) {
     if (!editor) return;
-    const resolvedFrom = editor.state.selection.$from;
-    const position = resolvedFrom.depth > 0 ? resolvedFrom.before(1) : 0;
-    const node = editor.state.doc.nodeAt(position);
-    if (!node) return;
-    draggedBlockPos = position;
-    event.dataTransfer?.setData('application/x-muse-block', node.type.name);
+    const block = semanticBlockAt(editor.state.selection.$from);
+    if (!block) return;
+    draggedBlockPos = block.position;
+    event.dataTransfer?.setData('application/x-muse-block', block.node.type.name);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
   }
 
@@ -653,9 +1349,9 @@
     else if (blockType === 'heading-1') editor.chain().focus().toggleHeading({ level: 1 }).run();
     else if (blockType === 'heading-2') editor.chain().focus().toggleHeading({ level: 2 }).run();
     else if (blockType === 'heading-3') editor.chain().focus().toggleHeading({ level: 3 }).run();
-    else if (blockType === 'todo') editor.chain().focus().toggleTaskList().run();
-    else if (blockType === 'bullet-list') editor.chain().focus().toggleBulletList().run();
-    else if (blockType === 'numbered-list') editor.chain().focus().toggleOrderedList().run();
+    else if (blockType === 'todo') setLineKind('task');
+    else if (blockType === 'bullet-list') setLineKind('bullet');
+    else if (blockType === 'numbered-list') setLineKind('ordered');
     else if (blockType === 'callout') {
       editor.chain().focus().insertContent(
         `<div data-type="callout" class="notion-callout"><span class="callout-icon">💡</span><div class="callout-body"><strong>Highlight:</strong> Type your key note or insight here.</div></div><p></p>`
@@ -665,12 +1361,12 @@
         `<details class="notion-toggle"><summary>Toggle title (click to expand)</summary><p>Hidden details and notes inside…</p></details><p></p>`
       ).run();
     } else if (blockType === 'math') {
-      editor.chain().focus().insertContent(
-        `<div class="notion-math"><code>E = mc^2 \\quad \\text{or} \\quad \\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}</code></div><p></p>`
-      ).run();
+      insertMathEquationEditor();
+    } else if (blockType === 'inline-math') {
+      insertInlineMathEquationEditor();
     } else if (blockType === 'mermaid') {
       editor.chain().focus().insertContent(
-        `<div class="notion-mermaid"><div class="mermaid-badge">📊 Mermaid Diagram</div><pre class="mermaid-code">graph TD;\n  Client[macOS UI] -->|IPC &lt; 1ms| Rust[Rust Backend];\n  Rust --> SQLite[(Local SQLite)];\n  Rust --> Cloud[(Google Drive)];</pre></div><p></p>`
+        `<div class="notion-mermaid"><div class="mermaid-badge">📊 Mermaid Diagram</div><pre class="mermaid-code">graph TD;\n  Client[Muse App] -->|IPC &lt; 1ms| Core[App Core];\n  Core --> Local[(Local Data)];\n  Core --> Cloud[(Google Drive)];</pre></div><p></p>`
       ).run();
     } else if (blockType === 'synced-block') {
       const syncId = `sync-${Date.now().toString(36)}`;
@@ -689,6 +1385,19 @@
     }
 
     slashMenuOpen = false;
+  }
+
+  function insertMathEquationEditor() {
+    if (!editor) return;
+    editor.chain().focus().insertContent([
+      { type: 'mathEquation', attrs: { latex: '' } },
+      { type: 'paragraph' },
+    ]).run();
+  }
+
+  function insertInlineMathEquationEditor() {
+    if (!editor) return;
+    editor.chain().focus().insertContent({ type: 'inlineMathEquation', attrs: { latex: '' } }).run();
   }
 
   function handleTriggerAI() {
@@ -717,7 +1426,7 @@
 
 <div
   bind:this={scrollContainer}
-  onscroll={updateBlockHandlePosition}
+  onscroll={handleEditorScroll}
   class="flex-1 min-w-0 max-w-full overflow-x-hidden overflow-y-auto relative flex flex-col items-center"
 >
   <!-- Page Cover Image -->
@@ -810,20 +1519,16 @@
       <!-- Emoji Picker Popup with clickOutside -->
       {#if showEmojiPicker && !page.isLocked}
         <div
-          class="emoji-picker-panel absolute left-0 top-full mt-2 z-40 mac-popover rounded-2xl p-3 shadow-2xl w-64 grid grid-cols-4 gap-2 text-2xl animate-scale-in"
+          class="emoji-picker-panel page-icon-picker absolute left-0 top-full mt-2 z-40 mac-popover rounded-2xl p-3 shadow-2xl animate-scale-in"
           use:clickOutside={() => (showEmojiPicker = false)}
         >
-          {#each PRESET_EMOJIS as emoji}
-            <button
-              onclick={() => {
-                onUpdatePage({ icon: emoji, updatedAt: Date.now() });
-                showEmojiPicker = false;
-              }}
-              class="w-12 h-12 flex items-center justify-center rounded-xl hover:bg-white/10 transition hover:scale-110"
-            >
-              {emoji}
-            </button>
-          {/each}
+          <IconPicker
+            value={page.icon}
+            onSelect={(selected) => {
+              onUpdatePage({ icon: selected, updatedAt: Date.now() });
+              showEmojiPicker = false;
+            }}
+          />
         </div>
       {/if}
     </div>
@@ -955,9 +1660,80 @@
           <Icon name="code" size={14} />
         </button>
 
+        <button
+          type="button"
+          onclick={() => imageInput?.click()}
+          class="p-1.5 rounded-lg hover:bg-white/10 text-neutral-200"
+          title="Insert image"
+          aria-label="Insert image"
+        >
+          <Icon name="image" size={14} />
+        </button>
+        <button
+          type="button"
+          onclick={(event) => { event.stopPropagation(); insertMathEquationEditor(); }}
+          class="equation-toolbar-button"
+          title="Insert LaTeX equation"
+          aria-label="Insert LaTeX equation"
+        >
+          <Icon name="sigma" size={14} />
+          <span>Equation</span>
+        </button>
+        <button
+          type="button"
+          onclick={(event) => { event.stopPropagation(); insertInlineMathEquationEditor(); }}
+          class="equation-toolbar-button inline-equation-button"
+          title="Insert inline LaTeX equation"
+          aria-label="Insert inline LaTeX equation"
+        >
+          <span class="inline-equation-glyph" aria-hidden="true"><span>&Sigma;</span><small>x</small></span>
+          <span>Inline</span>
+        </button>
+        <input bind:this={imageInput} class="hidden-file-input" type="file" accept="image/*" onchange={handleImageInput} />
+
         <div class="w-px h-4 bg-white/10 mx-1"></div>
 
-        <!-- macOS-style text size popover -->
+        <div class="editor-font-family" use:clickOutside={() => (fontFamilyMenuOpen = false)}>
+          <button
+            bind:this={fontFamilyTriggerElement}
+            type="button"
+            class="font-family-trigger"
+            class:active={fontFamilyMenuOpen}
+            title="Font family"
+            aria-haspopup="listbox"
+            aria-expanded={fontFamilyMenuOpen}
+            onclick={() => { fontSizeMenuOpen = false; fontFamilyMenuOpen = !fontFamilyMenuOpen; }}
+          >
+            <span style:font-family={selectedFontFamily || 'inherit'}>{selectedFontLabel}</span>
+            <Icon name="chevron-down" size={9} />
+          </button>
+          {#if fontFamilyMenuOpen}
+            <div
+              bind:this={fontFamilyMenuElement}
+              class="font-family-dropdown liquid-glass-menu"
+              role="listbox"
+              tabindex="-1"
+              style="top:{fontFamilyMenuPosition.top}px;left:{fontFamilyMenuPosition.left}px;visibility:{fontFamilyMenuPosition.ready ? 'visible' : 'hidden'}"
+              onpointerdown={(event) => event.stopPropagation()}
+            >
+              <div class="font-family-dropdown-title">Font</div>
+              {#each FONT_FAMILIES as font}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selectedFontFamily === font.value}
+                  class:active={selectedFontFamily === font.value}
+                  style:font-family={font.value || 'inherit'}
+                  onclick={() => applyFontFamily(font.value)}
+                >
+                  <span>{font.label}</span>{#if selectedFontFamily === font.value}<span class="font-check">✓</span>{/if}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Text size popover -->
         <div class="font-size-stepper" use:clickOutside={() => (fontSizeMenuOpen = false)}>
           <button
             bind:this={fontSizeTriggerElement}
@@ -1044,25 +1820,25 @@
           <Icon name="heading-3" size={14} />
         </button>
         <button
-          onclick={() => editor?.chain().focus().toggleBulletList().run()}
+          onclick={() => setLineKind('bullet')}
           class="p-1.5 rounded-lg hover:bg-white/10 text-neutral-200"
-          class:active={editor.isActive('bulletList')}
+          class:active={isLineKind('bullet')}
           title="Bulleted list"
         >
           <Icon name="list" size={14} />
         </button>
         <button
-          onclick={() => editor?.chain().focus().toggleOrderedList().run()}
+          onclick={() => setLineKind('ordered')}
           class="p-1.5 rounded-lg hover:bg-white/10 text-neutral-200"
-          class:active={editor.isActive('orderedList')}
+          class:active={isLineKind('ordered')}
           title="Numbered list"
         >
           <Icon name="list-ordered" size={14} />
         </button>
         <button
-          onclick={() => editor?.chain().focus().toggleTaskList().run()}
+          onclick={() => setLineKind('task')}
           class="p-1.5 rounded-lg hover:bg-white/10 text-neutral-200"
-          class:active={editor.isActive('taskList')}
+          class:active={isLineKind('task')}
           title="To-do list"
         >
           <Icon name="check-square" size={14} />
@@ -1116,6 +1892,7 @@
       >
         <div bind:this={editorElement}></div>
       </div>
+      <div class="editor-bottom-scroll-space" aria-hidden="true"></div>
     {/if}
   </div>
 
@@ -1136,8 +1913,10 @@
       >
         <Icon name="more-horizontal" size={12} />
       </button>
+    </div>
+  {/if}
 
-      {#if blockMenuOpen}
+  {#if editor && blockMenuOpen && !page.isLocked}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <div
@@ -1202,7 +1981,7 @@
             <Icon name="plus" size={13} />
             <span>Insert below</span>
           </button>
-          <button class="dropdown-item" onclick={handleTriggerAI}>
+          <button class="dropdown-item" onclick={askAIAboutCurrentBlock}>
             <Icon name="sparkles" size={13} />
             <span>Ask AI about block</span>
           </button>
@@ -1214,8 +1993,6 @@
             <span>Delete block</span>
           </button>
         </div>
-      {/if}
-    </div>
   {/if}
 
   <!-- Inline AI Prompt Bar (triggered by typing) -->
@@ -1268,7 +2045,7 @@
   {#if false}<AIFloatingBar
     isOpen={aiBarOpen}
     selectedText={selectedText}
-    contextText={editor ? contextBeforeCursor(editor) : ''}
+    contextText={contextBeforeCursor(editor)}
     position={aiBarPosition}
     {customApiKey}
     onReplaceSelection={handleReplaceSelection}

@@ -1,0 +1,6 @@
+/target/
+/data/site.db
+/data/site.db-*
+/data/releases/*
+!/data/releases/.gitkeep
+

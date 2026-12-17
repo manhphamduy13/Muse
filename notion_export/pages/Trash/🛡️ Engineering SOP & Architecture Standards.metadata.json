@@ -1,0 +1,20 @@
+{
+  "id": "muse-verified-wiki",
+  "title": "Engineering SOP & Architecture Standards",
+  "icon": "🛡️",
+  "coverImage": "https://images.unsplash.com/photo-1507842229451-7f01be7fe7ab?auto=format&fit=crop&w=1600&q=85",
+  "parentId": null,
+  "isFavorite": false,
+  "isVerified": true,
+  "isLocked": false,
+  "verifiedBy": "VP of Technology",
+  "verifiedAt": 1791301625528,
+  "teamspaceId": "ts-engineering",
+  "createdAt": 1791301625528,
+  "updatedAt": 1791621704030,
+  "isTrash": true,
+  "pageType": "document",
+  "createdAtISO": "2026-10-06T15:47:05.528000+00:00",
+  "updatedAtISO": "2026-10-10T08:41:44.030000+00:00",
+  "teamspaceName": "General"
+}

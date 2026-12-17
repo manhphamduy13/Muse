@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi" data-muse-page-id="page-1791989646281">
+<head>
+<meta charset="utf-8">
+<title>Memory Attention</title>
+<style>
+body { max-width: 900px; margin: 32px auto; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #252525; }
+.cover { display: block; width: 100%; max-height: 340px; object-fit: cover; border-radius: 12px; margin-bottom: 24px; }
+img:not(.cover) { max-width: 100%; height: auto; }
+blockquote { border-left: 3px solid #aaa; margin-left: 0; padding-left: 16px; color: #555; }
+code { background: #f3f3f3; border-radius: 4px; padding: 0.1em 0.3em; }
+.equation { text-align: center; }
+</style>
+</head>
+<body>
+<img class="cover" src="../../assets/cover-71cdd1bb77b75b5e.png" alt="Cover">
+<ul><li>Vấn đề:</li></ul><ul><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Chi phí tính toán cao:</strong> Trong Attention truyền thống, việc tạo ra các vectơ Value ($V = X W^V$) đòi hỏi phép nhân ma trận đắt đỏ tại mọi lớp và bước suy luận.</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Lãng phí tham số/bộ nhớ:</strong> Mô hình phải liên tục tính toán lại các tri thức tĩnh mang tính bản chất của từng token (ví dụ: thông tin chung về từ "cat") thay vì lưu trữ và tái sử dụng hiệu quả.</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Áp lực dung lượng KV Cache:</strong> Việc lưu trữ cả Key và Value Cache làm bùng nổ dung lượng VRAM GPU khi xử lý chuỗi dài (long context).</li></ul><ul><li>Phương pháp (Method):</li></ul><ul><li>&nbsp;&nbsp;&nbsp;&nbsp;Loại bỏ hoàn toàn phép chiếu $W^V$. Thay thế Value bằng phép cộng:</li></ul><p style="margin-left:2em">$$
+\text{Value} = \text{Key (Ngữ cảnh động)} + \text{Memory (Thẻ căn cước tĩnh)}
+$$</p><ul><li>&nbsp;&nbsp;&nbsp;&nbsp;Bảng Bộ nhớ theo lớp (Per-layer Memory)</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Giữ nguyên định tuyến (Contextual Addressing):</strong> Giữ nguyên phép chiếu $W^Q, W^K$ để Attention Score ($\alpha$) tự quyết định mức độ đóng góp của từng token vào đầu ra.</li></ul><ul><li>Benchmark:</li></ul><ul><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Downstream Tasks:</strong> Cải thiện điểm số trung bình trên các tập kiểm thử tiêu chuẩn so với mô hình đối chứng (Baseline Transformers).</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Needle In A Haystack:</strong> Tăng độ chính xác và khả năng truy xuất thông tin chính xác trong ngữ cảnh dài.</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Hiệu năng tính toán:</strong> Giảm số lượng phép tính FLOPs trong quá trình tạo Value nhờ thay phép nhân ma trận bằng phép cộng.</li></ul><ul><li>Limitations &amp; Trade-offs</li></ul><ul><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Bùng nổ tham số:</strong> Dung lượng mô hình tăng mạnh do phải lưu các Bảng Bộ nhớ khổng lồ cho từng lớp.</li><li>&nbsp;&nbsp;&nbsp;&nbsp;Điểm benchmark tăng một phần đến từ <strong>sức mạnh tổng hợp của kiến trúc MA + lượng tham số lớn hơn</strong>, bài báo chưa chứng minh được lợi thế nguyên nhân thuần túy từ bản thân cấu trúc MA.</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Chi phí truyền tải (Overhead):</strong> Việc lưu bộ nhớ trên CPU phát sinh chi phí băng thông truyền dữ liệu giữa CPU và GPU (Transfer/Scheduling).</li><li>&nbsp;&nbsp;&nbsp;&nbsp;<strong>Suy giảm theo độ dài ngữ cảnh:</strong> Khả năng truy xuất thông tin vẫn bị suy giảm khi độ dài chuỗi vượt quá chiều dài ngữ cảnh lúc huấn luyện (training context length).</li></ul>
+
+</body>
+</html>

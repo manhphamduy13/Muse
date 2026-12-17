@@ -3,9 +3,10 @@
 
 mod db;
 use db::{BlockRecord, DbState, PageRecord};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
@@ -28,6 +29,80 @@ struct GoogleProfile {
     email: Option<String>,
     name: Option<String>,
     picture: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedWindowState {
+    width: u32,
+    height: u32,
+    maximized: bool,
+}
+
+#[derive(Serialize)]
+struct LaunchWorkspace {
+    path: String,
+    name: String,
+    content: String,
+}
+
+struct WorkspaceLaunchState {
+    path: Mutex<Option<PathBuf>>,
+    remembered_path_file: PathBuf,
+}
+
+fn is_muse_workspace(path: &Path) -> bool {
+    path.is_file()
+        && path.extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("muse"))
+}
+
+fn launch_workspace_argument() -> Option<PathBuf> {
+    std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .find(|path| is_muse_workspace(path))
+        .and_then(|path| path.canonicalize().ok())
+}
+
+fn window_state_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("window-state.json")
+}
+
+fn restore_window_state(window: &tauri::WebviewWindow, path: &Path) {
+    let Ok(raw) = std::fs::read_to_string(path) else { return };
+    let Ok(saved) = serde_json::from_str::<SavedWindowState>(&raw) else { return };
+    if (860..=10000).contains(&saved.width) && (560..=10000).contains(&saved.height) {
+        let _ = window.set_size(tauri::PhysicalSize::new(saved.width, saved.height));
+        let _ = window.center();
+    }
+    if saved.maximized {
+        let _ = window.maximize();
+    }
+}
+
+fn persist_window_state(window: &tauri::Window, path: &Path) {
+    let (Ok(size), Ok(maximized)) = (window.inner_size(), window.is_maximized()) else { return };
+    // A maximized window reports the monitor-sized bounds. Retain the last
+    // normal bounds so unmaximizing after the next launch restores correctly.
+    let normal_size = if maximized {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<SavedWindowState>(&raw).ok())
+            .filter(|saved| (860..=10000).contains(&saved.width) && (560..=10000).contains(&saved.height))
+            .map(|saved| (saved.width, saved.height))
+            .unwrap_or((1200, 800))
+    } else {
+        (size.width, size.height)
+    };
+    let saved = SavedWindowState {
+        width: normal_size.0,
+        height: normal_size.1,
+        maximized,
+    };
+    if let Ok(raw) = serde_json::to_string(&saved) {
+        let _ = std::fs::write(path, raw);
+    }
 }
 
 #[derive(Deserialize)]
@@ -195,10 +270,68 @@ fn search_workspace(query: String, db: State<'_, Arc<DbState>>) -> Result<Vec<Pa
     Ok(matched)
 }
 
+#[tauri::command]
+fn get_launch_workspace(state: State<'_, WorkspaceLaunchState>) -> Result<Option<LaunchWorkspace>, String> {
+    let path = state.path.lock().map_err(|_| "Workspace path lock failed.".to_string())?.clone();
+    let Some(path) = path else { return Ok(None) };
+    if !is_muse_workspace(&path) {
+        let _ = std::fs::remove_file(&state.remembered_path_file);
+        return Ok(None);
+    }
+    let content = std::fs::read_to_string(&path).map_err(|error| format!("Unable to open workspace: {error}"))?;
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("workspace.muse").to_string();
+    Ok(Some(LaunchWorkspace { path: path.to_string_lossy().into_owned(), name, content }))
+}
+
+#[tauri::command]
+fn save_workspace_file(path: String, content: String, state: State<'_, WorkspaceLaunchState>) -> Result<bool, String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute()
+        || path.extension().and_then(|extension| extension.to_str()).is_none_or(|extension| !extension.eq_ignore_ascii_case("muse"))
+    {
+        return Err("Muse can only save an absolute .muse workspace path.".into());
+    }
+    std::fs::write(&path, content).map_err(|error| format!("Unable to save workspace: {error}"))?;
+    std::fs::write(&state.remembered_path_file, path.to_string_lossy().as_bytes())
+        .map_err(|error| format!("Unable to remember workspace: {error}"))?;
+    *state.path.lock().map_err(|_| "Workspace path lock failed.".to_string())? = Some(path);
+    Ok(true)
+}
+
 fn main() {
+    let window_state_file = Arc::new(std::sync::Mutex::new(None::<PathBuf>));
+    let setup_window_state_file = Arc::clone(&window_state_file);
+    let event_window_state_file = Arc::clone(&window_state_file);
+
     tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             let window = app.get_webview_window("main").unwrap();
+
+            let app_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::current_dir().unwrap());
+            std::fs::create_dir_all(&app_dir).unwrap();
+            let saved_window_state = window_state_path(&app_dir);
+            restore_window_state(&window, &saved_window_state);
+            if let Ok(mut state_path) = setup_window_state_file.lock() {
+                *state_path = Some(saved_window_state);
+            }
+
+            let remembered_workspace_file = app_dir.join("last-workspace-path.txt");
+            let workspace_path = launch_workspace_argument().or_else(|| {
+                std::fs::read_to_string(&remembered_workspace_file)
+                    .ok()
+                    .map(|value| PathBuf::from(value.trim()))
+                    .filter(|path| is_muse_workspace(path))
+            });
+            if let Some(path) = &workspace_path {
+                let _ = std::fs::write(&remembered_workspace_file, path.to_string_lossy().as_bytes());
+            }
+            app.manage(WorkspaceLaunchState {
+                path: Mutex::new(workspace_path),
+                remembered_path_file: remembered_workspace_file,
+            });
 
             // 1. Native soft shadow is configured via "shadow": true in tauri.conf.json
 
@@ -212,17 +345,21 @@ fn main() {
             }
 
             // 3. Initialize SQLite in user's app data directory
-            let app_dir = app
-                .path()
-                .app_data_dir()
-                .unwrap_or_else(|_| std::env::current_dir().unwrap());
-            std::fs::create_dir_all(&app_dir).unwrap();
             let db_path = app_dir.join("muse_notion_v2.db");
 
             let db_state = Arc::new(DbState::new(db_path).expect("Failed to initialize SQLite"));
             app.manage(db_state);
 
             Ok(())
+        })
+        .on_window_event(move |window, event| {
+            if !matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. }) {
+                return;
+            }
+            let path = event_window_state_file.lock().ok().and_then(|value| value.clone());
+            if let Some(path) = path {
+                persist_window_state(window, &path);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             minimize_window,
@@ -235,6 +372,8 @@ fn main() {
             get_blocks,
             update_block,
             search_workspace
+            ,get_launch_workspace
+            ,save_workspace_file
             ,open_external_url
             ,google_oauth_sign_in
         ])

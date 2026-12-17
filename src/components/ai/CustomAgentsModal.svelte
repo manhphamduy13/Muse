@@ -2,6 +2,7 @@
   import type { NotionAgent, Page } from '../../types';
   import { streamAIResponse } from '../../lib/aiStream';
   import Icon from '../Icon.svelte';
+  import IconPicker from '../IconPicker.svelte';
 
   let {
     isOpen = false,
@@ -28,6 +29,17 @@
   let schedule = $state('Daily at 09:00');
   let runningAgentId = $state<string | null>(null);
   let agentResults = $state<Record<string, string>>({});
+  let iconPickerTarget = $state<'new' | string | null>(null);
+
+  function selectAgentIcon(selected: string) {
+    if (iconPickerTarget === 'new') {
+      icon = selected;
+    } else if (iconPickerTarget) {
+      onUpdateAgents(agents.map((agent) => agent.id === iconPickerTarget ? { ...agent, icon: selected } : agent));
+      onNotify('Agent icon updated.', 'success');
+    }
+    iconPickerTarget = null;
+  }
 
   function handleCreateAgent(e: Event) {
     e.preventDefault();
@@ -37,7 +49,7 @@
       id: `agent-${Date.now()}`,
       name: name.trim(),
       icon,
-      description: description.trim() || 'Custom Autonomous Notion Agent',
+      description: description.trim() || 'Custom autonomous Muse agent',
       systemPrompt: systemPrompt.trim() || 'Monitor workspace and report anomalies.',
       schedule,
       status: 'idle',
@@ -48,7 +60,7 @@
     name = '';
     description = '';
     systemPrompt = '';
-    onNotify(`Autonomous agent "${newAgent.name}" activated!`, 'success');
+    onNotify(`Agent profile "${newAgent.name}" saved.`, 'success');
   }
 
   function handleRunAgent(agent: NotionAgent) {
@@ -117,8 +129,8 @@
             <Icon name="bot" size={18} />
           </span>
           <div>
-            <h3>Autonomous Workspace Agents</h3>
-            <p class="text-xs text-muted">24/7 background AI agents proactively monitoring your workspace, roadmaps, and wikis</p>
+            <h3>Workspace Agents</h3>
+            <p class="text-xs text-muted">Reusable analysis profiles that you run when you need a workspace report</p>
           </div>
         </div>
         <button class="mac-icon-btn subtle" onclick={onClose} aria-label="Close">
@@ -127,15 +139,30 @@
       </header>
 
       <div class="modal-body space-y-4">
+        <div class="agent-help-card">
+          <Icon name="shield-check" size={15} />
+          <div>
+            <strong>What these buttons do</strong>
+            <p><b>Save Agent</b> stores its instructions on this device. <b>Run</b> reads active pages and returns findings without changing your notes. With a Gemini key it performs semantic analysis; without one it runs a local page and database audit. The schedule is a label for planning and does not run while Muse is closed.</p>
+          </div>
+        </div>
+
         <!-- Agent list -->
         <div class="agents-grid grid grid-cols-1 md:grid-cols-2 gap-3">
+          {#if agents.length === 0}
+            <div class="agent-empty-state">
+              <Icon name="bot" size={20} />
+              <strong>No agent profiles yet</strong>
+              <span>Create one below, then use Run whenever you want a fresh report.</span>
+            </div>
+          {/if}
           {#each agents as agent (agent.id)}
             {@const isRunning = runningAgentId === agent.id}
             <div class="agent-card p-3 rounded-xl bg-white/5 border border-white/10 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between mb-1.5">
                   <div class="flex items-center gap-2">
-                    <span class="text-lg">{agent.icon}</span>
+                    <button type="button" class="agent-icon-edit" onclick={() => (iconPickerTarget = agent.id)} title="Đổi icon agent">{agent.icon}</button>
                     <strong class="text-xs">{agent.name}</strong>
                   </div>
                   <span class="status-pill {isRunning ? 'running' : 'idle'}">
@@ -179,18 +206,20 @@
           {/each}
         </div>
 
+        {#if iconPickerTarget && iconPickerTarget !== 'new'}
+          <section class="embedded-icon-editor">
+            <header><strong>Choose an agent icon</strong><button class="mac-icon-btn subtle" onclick={() => (iconPickerTarget = null)} aria-label="Close"><Icon name="x" size={13} /></button></header>
+            <IconPicker value={agents.find((agent) => agent.id === iconPickerTarget)?.icon || ''} onSelect={selectAgentIcon} />
+          </section>
+        {/if}
+
         <!-- Create new agent form -->
         <form onsubmit={handleCreateAgent} class="create-agent-box p-3.5 rounded-2xl bg-white/5 border border-white/10 space-y-3">
-          <h4 class="text-xs font-semibold text-muted uppercase">Create New Autonomous Agent</h4>
+          <h4 class="text-xs font-semibold text-muted uppercase">Create an analysis profile</h4>
           <div class="grid grid-cols-3 gap-2">
             <div class="form-row">
               <label for="agent-icon">Icon</label>
-              <input
-                id="agent-icon"
-                type="text"
-                bind:value={icon}
-                class="text-center"
-              />
+              <button id="agent-icon" type="button" class="agent-icon-select" onclick={() => (iconPickerTarget = iconPickerTarget === 'new' ? null : 'new')} title="Choose icon">{icon}</button>
             </div>
             <div class="form-row col-span-2">
               <label for="agent-name">Agent Name</label>
@@ -204,12 +233,19 @@
             </div>
           </div>
 
+          {#if iconPickerTarget === 'new'}
+            <section class="embedded-icon-editor">
+              <header><strong>Choose an icon for the new agent</strong><button type="button" class="mac-icon-btn subtle" onclick={() => (iconPickerTarget = null)} aria-label="Close"><Icon name="x" size={13} /></button></header>
+              <IconPicker value={icon} onSelect={selectAgentIcon} />
+            </section>
+          {/if}
+
           <div class="form-row">
             <label for="agent-desc">Description & Purpose</label>
             <input
               id="agent-desc"
               type="text"
-              placeholder="What does this agent do autonomously?"
+              placeholder="What should this agent analyze?"
               bind:value={description}
             />
           </div>
@@ -225,7 +261,7 @@
           </div>
 
           <button type="submit" class="mac-btn primary w-full">
-            <Icon name="plus" size={14} /> Deploy Autonomous Agent
+            <Icon name="plus" size={14} /> Save Agent
           </button>
         </form>
       </div>

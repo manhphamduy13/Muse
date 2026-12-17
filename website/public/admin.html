@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Muse Admin</title><link rel="icon" href="/assets/icon.png"><link rel="stylesheet" href="/assets/style.css"></head>
+<body class="admin-body">
+  <main class="admin-shell">
+    <section class="login-card" id="login-view">
+      <a class="brand" href="/"><img src="/assets/icon.png" alt=""><span>Muse Admin</span></a>
+      <h1>Manage the download site</h1><p>Sign in to update content and application releases.</p>
+      <form id="login-form"><label>Password<input id="password" type="password" autocomplete="current-password" required></label><button class="button primary" type="submit">Sign in</button></form>
+      <p class="form-message" id="login-message"></p>
+    </section>
+
+    <section class="dashboard hidden" id="dashboard">
+      <header class="admin-header"><div><p class="eyebrow">Muse Control Room</p><h1>Website administration</h1></div><div><a class="button ghost" href="/" target="_blank">View public site</a><button class="button ghost" id="logout">Sign out</button></div></header>
+      <nav class="admin-tabs"><button class="active" data-tab="content">Content</button><button data-tab="posts">Posts</button><button data-tab="releases">Releases</button></nav>
+
+      <div class="admin-panel" data-panel="content">
+        <div class="panel-title"><div><h2>Homepage content</h2><p>Edit the introduction and contact information.</p></div></div>
+        <form id="settings-form" class="form-grid">
+          <label>Product name<input name="name" required maxlength="60"></label><label>Eyebrow text<input name="eyebrow" required maxlength="120"></label>
+          <label class="full">Main headline<textarea name="headline" required maxlength="180"></textarea></label><label class="full">Description<textarea name="description" required maxlength="500"></textarea></label>
+          <label>Accent color<input name="primary_color" type="color"></label><label>Support email<input name="support_email" type="email"></label>
+          <div class="full form-actions"><button class="button primary" type="submit">Save changes</button><span class="form-message"></span></div>
+        </form>
+      </div>
+
+      <div class="admin-panel hidden" data-panel="posts">
+        <div class="panel-title"><div><h2>Posts &amp; updates</h2><p>Publish changelogs, announcements, or short guides.</p></div><button class="button primary" id="new-post">New post</button></div>
+        <div class="post-admin-list" id="post-admin-list"></div>
+        <form id="post-form" class="form-grid hidden">
+          <input type="hidden" name="id"><label class="full">Title<input name="title" required maxlength="180"></label>
+          <label class="full">Summary<textarea name="summary" maxlength="600"></textarea></label><label class="full">Content<textarea name="body" class="body-editor" maxlength="50000"></textarea></label>
+          <label class="checkbox"><input name="published" type="checkbox"> Publish this post</label>
+          <div class="full form-actions"><button class="button primary" type="submit">Save post</button><button class="button ghost" type="button" id="cancel-post">Cancel</button><span class="form-message"></span></div>
+        </form>
+      </div>
+
+      <div class="admin-panel hidden" data-panel="releases">
+        <div class="panel-title"><div><h2>Upload application</h2><p>Setup accepts an .exe file; Portable accepts .zip or .exe. Source code is never accepted.</p></div></div>
+        <div class="release-admin-grid">
+          <form class="upload-card" data-channel="setup"><span>Windows Setup</span><h3>Installer</h3><label>Version<input name="version" placeholder="3.8.10" required></label><label>.exe file<input name="file" type="file" accept=".exe" required></label><button class="button primary" type="submit">Upload Setup</button><progress max="100" value="0"></progress><small class="form-message"></small></form>
+          <form class="upload-card" data-channel="portable"><span>Windows Portable</span><h3>Portable build</h3><label>Version<input name="version" placeholder="3.8.10" required></label><label>.zip or .exe file<input name="file" type="file" accept=".zip,.exe" required></label><button class="button primary" type="submit">Upload Portable</button><progress max="100" value="0"></progress><small class="form-message"></small></form>
+        </div>
+        <div class="current-releases" id="current-releases"></div>
+      </div>
+    </section>
+  </main>
+  <script src="/assets/admin.js" defer></script>
+</body>
+</html>
